@@ -7,3 +7,13 @@ __pycache__/
 *.pyc
 .env
 .env.*
+
+# 原研究项目的中间产物：本地保留，不发布到 GitHub
+/dec_vitd_*_xhs.png
+/nov_vitd_*_xhs.png
+/vitd_methodology_card_xhs.png
+/scratch/
+/日照/*.py
+/日照/v5_results.json
+/日照/vitd_sun_chart.png
+/日照/vitd_sun_map.html

@@ -112,7 +112,7 @@ package.json                type:module + test 脚本
 docs/SPEC.md                本文件
 docs/PARAMETER_PROPOSAL.md  文献系数方案（已确认）
 docs/MODEL.md               计算方法与局限
-日照/                       原文献、脚本、地图、验证报告（保留不删）
+日照/                       原文献 PDF 与计算说明文档（旧脚本与配图未发布）
 README.md
 LICENSE                     MIT
 .gitignore
@@ -156,7 +156,7 @@ export function recommendMinutes({ uvi, doseIu, skinFactor, ageFactor, obesityFa
 - [ ] 全国地图视角可切换，964 个网格点加载成功并渲染出等时长地图与图例。
 - [ ] 地图加载受限速分批与 429 退避保护，失败时给出可读错误提示。
 - [ ] README 含部署、数据口径、局限与文献来源；LICENSE 与 CI 文件齐备。
-- [ ] 原文献、脚本、地图、验证报告完整保留。
+- [ ] 原文献 PDF 与计算说明文档保留；与实现无关的脚本、配图和中间产物不发布。
 
 ## 11. Open Questions
 
