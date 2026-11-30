@@ -21,6 +21,7 @@
 | 架构 | 纯静态前端 + Open-Meteo，部署 GitHub Pages，无服务器、无 API Key |
 | 产品形态 | 查询页：时长 + 最佳时段 + 天气；不做交互式地图，保留静态地图与文献 |
 | 目标剂量 | 用户可选 400 / 600 / 1000 IU |
+| 全国地图 | 新增第二视角：当天实时数据、固定基准口径、1° 网格（用户 2026-11-30 确认） |
 | 交付范围 | 完整仓库：页面 + README + LICENSE + 测试 + CI |
 | 肤色系数 | I 0.7、II 0.85、III/IV 1.0、V 2.5、VI 4.0 |
 | 年龄系数 | <50 1.0、50–64 1.3、65–79 **4.0**、≥80 **4.0** |
@@ -100,9 +101,13 @@ assets/css/style.css
 assets/js/api.js            Open-Meteo 请求与解析
 assets/js/model.js          纯计算函数（可 Node 导入测试）
 assets/js/cities.js         常用城市预置列表
+assets/js/map-grid.js       1° 中国陆地点阵
+assets/js/map-boundary.js   简化国界与省界
+assets/js/map.js            Albers 投影 / IDW 插值 / Canvas 地图
 assets/js/main.js           UI 绑定与渲染
 tests/model.test.js         计算单元测试
 tests/api.test.js           URL 构造与边界测试
+tests/map.test.js           投影 / 配色 / 网格数据测试
 package.json                type:module + test 脚本
 docs/SPEC.md                本文件
 docs/PARAMETER_PROPOSAL.md  文献系数方案（已确认）
@@ -130,7 +135,7 @@ export function recommendMinutes({ uvi, doseIu, skinFactor, ageFactor, obesityFa
 
 ## 8. Testing Strategy
 
-- `node --test tests/` 覆盖：K 分段边界（2.99 / 3 / 4.99 / 5）、UVI=0、剂量线性缩放、系数乘法、城市 URL 编码、API 错误响应、逐小时 UV 合并与最佳时段。
+- `npm test` 覆盖：K 分段边界（2.99 / 3 / 4.99 / 5）、UVI=0、剂量线性缩放、系数乘法、城市 URL 编码、API 错误响应、逐小时 UV 合并与最佳时段。
 - CI 在 push / PR 上运行测试；Pages 部署仅在 `main` 通过测试后执行。
 - 手工验收：浏览器打开 GitHub Pages 链接，查询北京/成都/拉萨，核对结果、时段与免责声明。
 
@@ -142,12 +147,14 @@ export function recommendMinutes({ uvi, doseIu, skinFactor, ageFactor, obesityFa
 
 ## 10. Success Criteria
 
-- [ ] `node --test tests/` 全部通过。
+- [ ] `npm test` 全部通过。
 - [ ] GitHub Pages 链接可访问，输入城市与参数后返回时长、最佳时段、天气。
 - [ ] 400/600/1000 IU 三档均可切换且数值随之变化。
 - [ ] 年龄、肤色、BMI 三个参数均实际影响结果。
 - [ ] 夜间 / 无 UV 时不出现 NaN 或除零错误。
 - [ ] >90 分钟时同时显示分钟数与补充剂建议。
+- [ ] 全国地图视角可切换，964 个网格点加载成功并渲染出等时长地图与图例。
+- [ ] 地图加载受限速分批与 429 退避保护，失败时给出可读错误提示。
 - [ ] README 含部署、数据口径、局限与文献来源；LICENSE 与 CI 文件齐备。
 - [ ] 原文献、脚本、地图、验证报告完整保留。
 

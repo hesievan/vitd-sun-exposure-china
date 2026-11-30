@@ -1,5 +1,7 @@
-import { searchCity, getForecast } from './api.js';
+import { searchCity, getForecast, getBatchForecast } from './api.js';
 import { CITIES, findPreset } from './cities.js';
+import { MAP_GRID } from './map-grid.js';
+import { renderMap, drawCityLabels, CITY_LABELS, LEGEND } from './map.js';
 import {
   recommend,
   peakUvi,
@@ -317,4 +319,93 @@ $('geo-btn').addEventListener('click', () => {
   );
 });
 
+// ---------- 全国地图视角 ----------
+const mapCanvas = $('map-canvas');
+const mapStatus = $('map-status');
+const mapProgress = $('map-progress');
+const mapProgressFill = $('map-progress-fill');
+const mapProgressText = $('map-progress-text');
+const mapDate = $('map-date');
+let mapValues = null;
+let mapRequest = null;
+
+function renderLegend() {
+  $('map-legend').innerHTML = LEGEND.map((item) => `
+    <div class="legend-item">
+      <div class="swatch" style="background:${item.color}"></div>
+      <div class="label">${item.label}</div>
+      <div class="minutes">${item.minutes}</div>
+      <div class="uvi">${item.uvi}</div>
+    </div>`).join('');
+}
+
+function paintMap() {
+  if (!mapValues) return;
+  const helper = renderMap(mapCanvas, MAP_GRID, mapValues);
+  const ctx = mapCanvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cities = CITY_LABELS.map((name) => CITIES.find((city) => city.name === name)).filter(Boolean);
+  drawCityLabels(ctx, cities, helper);
+}
+
+async function loadMap() {
+  if (mapRequest) mapRequest.abort();
+  mapRequest = new AbortController();
+  mapStatus.hidden = true;
+  mapProgress.hidden = false;
+  mapProgressFill.style.width = '0%';
+  mapProgressText.textContent = `正在获取 ${MAP_GRID.length} 个网格点的当日 UV…`;
+  $('map-reload').disabled = true;
+  try {
+    const { values, date } = await getBatchForecast(MAP_GRID, {
+      signal: mapRequest.signal,
+      onProgress: (done, total) => {
+        const pct = Math.round((done / total) * 100);
+        mapProgressFill.style.width = `${pct}%`;
+        mapProgressText.textContent = `已获取 ${done} / ${total} 个网格点（${pct}%）`;
+      },
+    });
+    mapValues = values;
+    mapDate.textContent = date || '今日';
+    mapProgress.hidden = true;
+    mapStatus.hidden = false;
+    mapStatus.textContent = `已加载 ${values.length} 个网格点 · Open-Meteo 当日预报，分级按固定基准口径。`;
+    paintMap();
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    mapProgress.hidden = true;
+    mapStatus.hidden = false;
+    mapStatus.textContent = `加载失败：${error.message}。请稍后重试。`;
+  } finally {
+    $('map-reload').disabled = false;
+  }
+}
+
+document.querySelectorAll('.view-tabs button').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.view-tabs button').forEach((item) => {
+      item.classList.toggle('active', item === button);
+    });
+    const isMap = button.dataset.view === 'map';
+    $('view-single').hidden = isMap;
+    $('view-map').hidden = !isMap;
+    if (isMap) {
+      renderLegend();
+      if (!mapValues) loadMap();
+      else requestAnimationFrame(paintMap);
+    }
+  });
+});
+
+$('map-reload').addEventListener('click', loadMap);
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if ($('view-map').hidden || !mapValues) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(paintMap, 200);
+});
+
+renderLegend();
 updateHints();

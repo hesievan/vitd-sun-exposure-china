@@ -23,8 +23,14 @@
       </div>
     </header>
 
-    <main class="grid">
-      <section class="panel form-panel" aria-labelledby="form-title">
+    <nav class="view-tabs" aria-label="视角切换">
+      <button type="button" data-view="single" class="active">单点查询</button>
+      <button type="button" data-view="map">全国地图</button>
+    </nav>
+
+    <div id="view-single">
+      <main class="grid">
+        <section class="panel form-panel" aria-labelledby="form-title">
         <h2 id="form-title">查询条件</h2>
         <form id="query-form" novalidate>
           <div class="field">
@@ -96,7 +102,32 @@
           </div>
         </div>
       </section>
-    </main>
+      </main>
+    </div>
+
+    <section id="view-map" class="panel map-panel" aria-labelledby="map-title" hidden>
+      <div class="map-head">
+        <div>
+          <h2 id="map-title">全国晒太阳合成 400 IU 等时长地图 · 今日</h2>
+          <p class="muted">固定基准口径：400 IU / 东亚 III–IV 型 / 青年 / 正常体重 / 10% 体表面积</p>
+        </div>
+        <div class="map-actions">
+          <span id="map-date" class="badge">—</span>
+          <button type="button" id="map-reload" class="btn ghost">加载地图</button>
+        </div>
+      </div>
+      <div id="map-progress" class="map-progress" hidden>
+        <div class="bar"><span id="map-progress-fill"></span></div>
+        <span id="map-progress-text">准备中…</span>
+      </div>
+      <div id="map-status" class="map-status">点击「加载地图」获取当天全国实时 UV 网格数据（约 5–15 秒）。</div>
+      <div class="map-canvas-wrap"><canvas id="map-canvas" width="900" height="558" aria-label="中国当日 UV 等时长地图"></canvas></div>
+      <div id="map-legend" class="map-legend"></div>
+      <p class="map-note">
+        地图按 UVI 分级着色，颜色对应基准口径下的合成时长；白底标签为城市基准时长。K 值随 UVI 分段跳变，故 14–18′、30–48′ 无连续过渡。
+        数据为 Open-Meteo 当日预报（约 1° 网格 + IDW 插值），仅供科普参考，不构成医疗建议。
+      </p>
+    </section>
 
     <footer class="site-footer">
       <p>数据：<a href="https://open-meteo.com/">Open-Meteo</a> · 方法：<a href="docs/MODEL.md">计算说明</a> · 系数来源：<a href="docs/PARAMETER_PROPOSAL.md">参数提案</a></p>
