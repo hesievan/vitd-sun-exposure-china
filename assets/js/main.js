@@ -223,14 +223,14 @@ function renderResult(location, data) {
     </div>
     ${windowHtml}
     <div class="uv-strip-wrap">
-      <div class="strip-head"><span>逐小时 UV · 实际 / 晴空</span><span>橙色为最佳时段</span></div>
+      <div class="strip-head"><span>逐小时实际 UV（晴空值仅作参考）</span><span>橙色为最佳时段</span></div>
       <div class="uv-strip">${bars}</div>
       <div class="strip-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
     </div>
     <div class="fact-grid">
       <div class="fact"><span class="k">当前 UV</span><span class="v">${currentUv}</span></div>
-      <div class="fact"><span class="k">当前晴空 UV</span><span class="v">${currentClear}</span></div>
-      <div class="fact"><span class="k">今日晴空峰值</span><span class="v">${clearPeak.toFixed(1)}</span></div>
+      <div class="fact"><span class="k">当前晴空 UV（参考）</span><span class="v">${currentClear}</span></div>
+      <div class="fact"><span class="k">晴空峰值（参考）</span><span class="v">${clearPeak.toFixed(1)}</span></div>
       <div class="fact"><span class="k">云量</span><span class="v">${cloud}</span></div>
       <div class="fact"><span class="k">气温</span><span class="v">${temp}</span></div>
       <div class="fact"><span class="k">天气</span><span class="v">${weather}</span></div>
@@ -245,7 +245,7 @@ function renderResult(location, data) {
     </div>
     ${guardrailHtml}
     <div class="disclaimer">
-      结果为估算量级，仅供科普参考，不构成医疗建议。系数来自小样本、离体皮肤或口服剂量外推；未考虑防晒、衣物遮挡、疾病与用药。
+      推荐时长只依据当天实际预报 UV，晴空值仅作参考、不参与计算。结果为估算量级，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒、衣物遮挡、疾病与用药。
       若存在维生素 D 缺乏风险，请咨询医生并检测血清 25(OH)D。数据：Open-Meteo；方法：<a href="docs/MODEL.md">计算说明</a>。
     </div>`;
 }

@@ -29,7 +29,7 @@ test('批量预报 URL 正确的坐标序列与日字段', () => {
   const url = new URL(buildBatchForecastUrl([[39.9, 116.4], [31.2, 121.5]]));
   assert.equal(url.searchParams.get('latitude'), '39.9,31.2');
   assert.equal(url.searchParams.get('longitude'), '116.4,121.5');
-  assert.equal(url.searchParams.get('daily'), 'uv_index_max,uv_index_clear_sky_max');
+  assert.equal(url.searchParams.get('daily'), 'uv_index_max');
   assert.equal(url.searchParams.get('forecast_days'), '1');
 });
 

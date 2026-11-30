@@ -46,7 +46,7 @@ export function buildBatchForecastUrl(points) {
   const url = new URL(FORECAST_URL);
   url.searchParams.set('latitude', points.map((p) => p[0]).join(','));
   url.searchParams.set('longitude', points.map((p) => p[1]).join(','));
-  url.searchParams.set('daily', 'uv_index_max,uv_index_clear_sky_max');
+  url.searchParams.set('daily', 'uv_index_max');
   url.searchParams.set('timezone', 'auto');
   url.searchParams.set('forecast_days', '1');
   return url.toString();
@@ -99,10 +99,7 @@ export async function getBatchForecast(points, { onProgress, signal } = {}) {
     const data = await fetchBatch(chunk, signal);
     data.forEach((item, i) => {
       const actual = item.daily?.uv_index_max?.[0];
-      const clear = item.daily?.uv_index_clear_sky_max?.[0];
-      const a = Number.isFinite(actual) ? actual : 0;
-      const c = Number.isFinite(clear) ? clear : 0;
-      values[start + i] = Math.max(a, c);
+      values[start + i] = Number.isFinite(actual) ? actual : 0;
     });
     if (!date && data[0]?.daily?.time?.[0]) date = data[0].daily.time[0];
     onProgress?.(Math.min(start + chunk.length, points.length), points.length);

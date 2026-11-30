@@ -61,16 +61,11 @@ export function bmiFactorByKey(key) {
   return BMI_BANDS.find((band) => band.key === key)?.factor ?? 1.0;
 }
 
-/** 逐小时取 uv_index 与 uv_index_clear_sky 的较大值；无效值按 0 处理。 */
+/** 逐小时只取实际预报 uv_index；晴空值仅用于展示参考，不参与任何计算。 */
 export function combineHourlyUvi(hourly) {
   if (!hourly || !Array.isArray(hourly.time)) return [];
   const actual = hourly.uv_index ?? [];
-  const clear = hourly.uv_index_clear_sky ?? [];
-  return hourly.time.map((_, i) => {
-    const a = Number.isFinite(actual[i]) ? actual[i] : 0;
-    const c = Number.isFinite(clear[i]) ? clear[i] : 0;
-    return Math.max(a, c);
-  });
+  return hourly.time.map((_, i) => (Number.isFinite(actual[i]) ? actual[i] : 0));
 }
 
 export function peakUvi(hourly) {

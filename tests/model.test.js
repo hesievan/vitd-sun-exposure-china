@@ -53,14 +53,14 @@ test('BMI 分类与剂量倍数', () => {
   assert.equal(bmiFactorByKey('不存在'), 1.0);
 });
 
-test('逐小时 UV 合并取较大值，并忽略无效值', () => {
+test('逐小时 UV 只取实际值，晴空值不参与计算', () => {
   const hourly = {
     time: ['2026-11-30T12:00', '2026-11-30T13:00', '2026-11-30T14:00'],
     uv_index: [1.2, 2.5, null],
     uv_index_clear_sky: [1.8, 2.0, 3.1],
   };
-  assert.deepEqual(combineHourlyUvi(hourly), [1.8, 2.5, 3.1]);
-  assert.deepEqual(peakUvi(hourly), { value: 3.1, index: 2 });
+  assert.deepEqual(combineHourlyUvi(hourly), [1.2, 2.5, 0]);
+  assert.deepEqual(peakUvi(hourly), { value: 2.5, index: 1 });
   assert.deepEqual(combineHourlyUvi(null), []);
 });
 
