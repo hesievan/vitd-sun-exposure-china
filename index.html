@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>晒多久？｜中国实时维生素 D 日晒时长查询</title>
+  <meta name="description" content="基于 Open-Meteo 实时紫外线数据与文献校准模型，按城市、年龄、肤色、BMI 估算晒太阳合成维生素 D 的推荐时长。">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <div class="brand">
+        <span class="sun-mark" aria-hidden="true"></span>
+        <div>
+          <h1>晒多久？</h1>
+          <p>中国实时紫外线与维生素 D 日晒时长查询</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="tag">Open-Meteo 实时数据</span>
+        <span class="tag ghost">估算 · 非医疗建议</span>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="panel form-panel" aria-labelledby="form-title">
+        <h2 id="form-title">查询条件</h2>
+        <form id="query-form" novalidate>
+          <div class="field">
+            <label for="city-input">地点</label>
+            <div class="input-row">
+              <input id="city-input" list="city-options" placeholder="输入城市名，如 北京 / 拉萨" autocomplete="off">
+              <button type="button" id="geo-btn" class="btn ghost">定位</button>
+            </div>
+            <datalist id="city-options"></datalist>
+            <div id="city-results" class="city-results" hidden></div>
+            <p class="hint">支持任意中国地名；下拉中预置了常用城市。</p>
+          </div>
+
+          <div class="field">
+            <label for="age-input">年龄</label>
+            <input id="age-input" type="number" min="1" max="120" value="30" inputmode="numeric">
+            <p class="hint" id="age-hint">22–40 岁为模型基准</p>
+          </div>
+
+          <div class="field">
+            <label for="skin-select">肤色（Fitzpatrick 分型）</label>
+            <select id="skin-select">
+              <option value="I">I 型 · 极白，易晒伤，从不晒黑</option>
+              <option value="II">II 型 · 白，易晒伤，慢慢晒黑</option>
+              <option value="III">III 型 · 中等偏白，晒后晒黑</option>
+              <option value="IV" selected>IV 型 · 中等偏深（东亚常见）</option>
+              <option value="V">V 型 · 棕色，很少晒伤</option>
+              <option value="VI">VI 型 · 深黑，从不晒伤</option>
+            </select>
+            <p class="hint" id="skin-hint">东亚常见 III–IV 型为模型基准</p>
+          </div>
+
+          <div class="field">
+            <span class="label">肥胖情况（BMI）</span>
+            <div class="segmented" id="bmi-group" role="group" aria-label="BMI 分类">
+              <button type="button" data-bmi="under">偏瘦</button>
+              <button type="button" data-bmi="normal" class="active">正常</button>
+              <button type="button" data-bmi="over">超重</button>
+              <button type="button" data-bmi="obese">肥胖</button>
+              <button type="button" data-bmi="severe">重度肥胖</button>
+            </div>
+            <p class="hint" id="bmi-hint">BMI 18.5–23.9 · 剂量倍数 ×1.0</p>
+          </div>
+
+          <div class="field">
+            <span class="label">目标剂量</span>
+            <div class="segmented" id="dose-group" role="group" aria-label="目标剂量">
+              <button type="button" data-dose="400" class="active">400 IU</button>
+              <button type="button" data-dose="600">600 IU</button>
+              <button type="button" data-dose="1000">1000 IU</button>
+            </div>
+            <p class="hint">剂量越高，所需时长按线性比例增加。</p>
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn primary">查询今日建议</button>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="result-title" aria-live="polite">
+        <div class="result-head">
+          <h2 id="result-title">查询结果</h2>
+          <span id="location-label" class="badge">尚未查询</span>
+        </div>
+        <div id="result-content">
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">☀</div>
+            <p>选择地点和个人参数，查询今日推荐晒太阳时长。</p>
+            <p class="muted">数据来自 Open-Meteo，不需要注册或 API Key。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>数据：<a href="https://open-meteo.com/">Open-Meteo</a> · 方法：<a href="docs/MODEL.md">计算说明</a> · 系数来源：<a href="docs/PARAMETER_PROPOSAL.md">参数提案</a></p>
+      <p>本项目为科普估算工具，结果不构成医疗建议。原研究文献、脚本与地图保存在 <code>日照/</code> 目录。</p>
+    </footer>
+  </div>
+
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

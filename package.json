@@ -1,0 +1,12 @@
+{
+  "name": "vitd-sun-exposure-query",
+  "version": "1.0.0",
+  "description": "中国实时紫外线与维生素D日晒时长查询工具",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "serve": "python3 -m http.server 8000"
+  }
+}

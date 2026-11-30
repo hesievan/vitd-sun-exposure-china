@@ -1,0 +1,9 @@
+.DS_Store
+.system_generated/
+node_modules/
+_site/
+*.log
+__pycache__/
+*.pyc
+.env
+.env.*
