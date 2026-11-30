@@ -101,6 +101,8 @@ assets/css/style.css
 assets/js/api.js            Open-Meteo 请求与解析
 assets/js/model.js          纯计算函数（可 Node 导入测试）
 assets/js/cities.js         常用城市预置列表
+assets/js/admin-places.js   3219 个省 / 市 / 县地名索引
+assets/js/place-search.js   地名联想与后缀归一化
 assets/js/map-grid.js       1° 中国陆地点阵
 assets/js/map-boundary.js   简化国界与省界
 assets/js/map.js            Albers 投影 / IDW 插值 / Canvas 地图
@@ -108,6 +110,7 @@ assets/js/main.js           UI 绑定与渲染
 tests/model.test.js         计算单元测试
 tests/api.test.js           URL 构造与边界测试
 tests/map.test.js           投影 / 配色 / 网格数据测试
+tests/place-search.test.js  县级地名搜索测试
 package.json                type:module + test 脚本
 docs/SPEC.md                本文件
 docs/PARAMETER_PROPOSAL.md  文献系数方案（已确认）
@@ -135,7 +138,7 @@ export function recommendMinutes({ uvi, doseIu, skinFactor, ageFactor, obesityFa
 
 ## 8. Testing Strategy
 
-- `npm test` 覆盖：K 分段边界（2.99 / 3 / 4.99 / 5）、UVI=0、剂量线性缩放、系数乘法、城市 URL 编码、API 错误响应、逐小时 UV 合并与最佳时段。
+- `npm test` 覆盖：K 分段边界（2.99 / 3 / 4.99 / 5）、UVI=0、剂量线性缩放、系数乘法、城市 URL 编码、API 错误响应、逐小时 UV 合并与最佳时段、县级地名搜索。
 - CI 在 push / PR 上运行测试；Pages 部署仅在 `main` 通过测试后执行。
 - 手工验收：浏览器打开 GitHub Pages 链接，查询北京/成都/拉萨，核对结果、时段与免责声明。
 

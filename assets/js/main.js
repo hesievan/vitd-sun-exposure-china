@@ -27,6 +27,13 @@ const locationLabel = $('location-label');
 let activeBmi = 'normal';
 let activeDose = 400;
 let activeRequest = null;
+let placeSearchPromise = null;
+
+/** 首次输入时才加载约 190KB 的全国行政区划索引，不拖慢首屏。 */
+function loadPlaceSearch() {
+  if (!placeSearchPromise) placeSearchPromise = import('./place-search.js');
+  return placeSearchPromise;
+}
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const BMI_HINTS = {
@@ -93,20 +100,29 @@ function showError(message) {
   resultContent.innerHTML = `<div class="error-box"><strong>查询失败</strong><p>${escapeHtml(message)}</p></div>`;
 }
 
-function renderCityResults(results) {
+function renderPlaceChoices(items) {
   cityResults.innerHTML = '';
-  results.forEach((item) => {
+  items.forEach((item) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = `${item.name}${item.admin1 ? ` · ${item.admin1}` : ''}`;
+    button.textContent = item.label;
     button.addEventListener('click', () => {
-      const location = { name: item.name, lat: item.latitude, lon: item.longitude };
+      const location = { name: item.name, lat: item.lat, lon: item.lon };
       setLocation(location);
       runQuery(location);
     });
     cityResults.appendChild(button);
   });
   cityResults.hidden = false;
+}
+
+function geocodeChoices(results) {
+  return results.map((item) => ({
+    name: item.name,
+    lat: item.latitude,
+    lon: item.longitude,
+    label: `${item.name}${item.admin1 ? ` · ${item.admin1}` : ''}`,
+  }));
 }
 
 async function runQuery(location) {
@@ -261,6 +277,33 @@ doseGroup.addEventListener('click', (event) => {
 skinSelect.addEventListener('change', updateHints);
 ageInput.addEventListener('input', updateHints);
 
+let suggestTimer = null;
+cityInput.addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const query = cityInput.value.trim();
+  if (query.length < 2) {
+    cityResults.hidden = true;
+    return;
+  }
+  suggestTimer = setTimeout(async () => {
+    try {
+      const { searchPlaces } = await loadPlaceSearch();
+      const places = searchPlaces(query, 8);
+      if (cityInput.value.trim() !== query) return;
+      if (!places.length) {
+        cityResults.hidden = true;
+        return;
+      }
+      renderPlaceChoices(places.map((place) => ({
+        ...place,
+        label: `${place.name} · ${place.province}${place.city && place.city !== place.province ? ` ${place.city}` : ''}`,
+      })));
+    } catch {
+      cityResults.hidden = true;
+    }
+  }, 150);
+});
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const query = cityInput.value.trim();
@@ -277,11 +320,25 @@ form.addEventListener('submit', async (event) => {
     return;
   }
 
+  try {
+    const { searchPlaces, normalizePlaceName } = await loadPlaceSearch();
+    const local = searchPlaces(query, 1);
+    if (local.length && normalizePlaceName(local[0].name) === normalizePlaceName(query)) {
+      const place = local[0];
+      const location = { name: place.name, lat: place.lat, lon: place.lon };
+      setLocation(location);
+      await runQuery(location);
+      return;
+    }
+  } catch {
+    // 本地索引加载失败时退回在线地名服务
+  }
+
   showLoading('正在查找地点…');
   try {
     const results = await searchCity(query);
     if (!results.length) {
-      showError(`没有找到“${query}”，请换一个城市名试试。`);
+      showError(`没有找到“${query}”，请输入县名或换一个地名试试。`);
       return;
     }
     if (results.length === 1) {
@@ -291,7 +348,7 @@ form.addEventListener('submit', async (event) => {
       await runQuery(location);
       return;
     }
-    renderCityResults(results);
+    renderPlaceChoices(geocodeChoices(results));
     showLoading('找到多个地点，请在上方选择一个。');
   } catch (error) {
     showError(error.message || '地点查询失败，请稍后重试。');

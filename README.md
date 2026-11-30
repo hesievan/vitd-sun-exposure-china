@@ -15,7 +15,7 @@
 
 顶部可切换：
 
-- **单点查询**：输入地点与个人参数，得到该地的时长、最佳时段与天气。
+- **单点查询**：输入地点与个人参数，得到该地的时长、最佳时段与天气。地名支持全国 **3200+ 个省 / 市 / 县**（内置索引、输入即联想，首次输入时才加载），未收录的地名再走 Open-Meteo 在线搜索。
 - **全国地图**：用当天实时 UV 网格渲染全国等时长分布，与附件中的 12 月地图同款配色与分级，但数据换成当天。地图采用固定基准口径（400 IU / III–IV 型 / 青年 / 正常体重 / 10% 体表面积），覆盖约 964 个 1° 陆地点，分批请求（限速 + 429 退避重试）后以 IDW 插值与 Albers 等积圆锥投影绘制，并标注主要城市时长。
 
 ## 快速开始
@@ -51,7 +51,10 @@ npm test
 | 用途 | API | 说明 |
 |---|---|---|
 | 实时 UV / 天气 | Open-Meteo Forecast API | `uv_index`、`uv_index_clear_sky`、`cloud_cover`、`temperature_2m`、`weather_code` |
-| 地名搜索 | Open-Meteo Geocoding API | 中文检索、限定中国、返回经纬度与海拔 |
+| 地名搜索 | Open-Meteo Geocoding API | 在线兜底，中文检索、限定中国、返回经纬度与海拔 |
+| 地名索引 | [AreaCity-JsSpider-StatsGov](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov)（MIT） | 3219 个省/市/县名称与中心点，GCJ-02 已转为 WGS84，按需加载 |
+
+县级地名的本地索引解决了 Open-Meteo 地名库缺少墨脱、延吉、稻城、平遥等县的问题；在线服务仍作为未收录地名的兜底。
 
 逐小时取 `max(uv_index, uv_index_clear_sky)`，再取当日最大值作为计算用 UVI；两套序列都在页面上展示。这样不重复叠加原模型的云量/气溶胶衰减，且偏保守（给出更短的时长建议）。
 
@@ -88,6 +91,8 @@ assets/css/style.css
 assets/js/api.js            Open-Meteo 请求封装
 assets/js/model.js          纯计算函数（可 Node 单测）
 assets/js/cities.js         47 个常用城市预置坐标
+assets/js/admin-places.js   3219 个省 / 市 / 县地名与坐标（按需加载）
+assets/js/place-search.js   地名联想与后缀归一化
 assets/js/map-grid.js       1° 中国陆地点阵（964 点，由边界数据生成）
 assets/js/map-boundary.js   简化国界与省界
 assets/js/map.js            Albers 投影 / IDW 插值 / Canvas 分级设色
@@ -106,7 +111,7 @@ docs/                       规格、系数提案、计算说明
 npm test
 ```
 
-覆盖 K 分段边界、UVI=0、剂量线性缩放、个人系数乘法、逐小时 UV 合并、最佳时段、URL 编码、90 分钟护栏、批量预报 URL、Albers 投影、分级配色与网格数据规模，共 16 项测试。
+覆盖 K 分段边界、UVI=0、剂量线性缩放、个人系数乘法、逐小时 UV 合并、最佳时段、URL 编码、90 分钟护栏、批量预报 URL、Albers 投影、分级配色、网格数据规模与县级地名搜索，共 21 项测试。
 
 ## 重要免责声明
 
