@@ -387,6 +387,44 @@ input:focus, select:focus {
   color: var(--muted);
 }
 
+.explain-panel { margin-top: 24px; }
+.explain-panel h2 { margin: 0 0 16px; }
+
+.explain-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.explain-item {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--soft);
+}
+
+.explain-item h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+  color: var(--teal);
+}
+
+.explain-item p { margin: 0; font-size: 13px; color: var(--muted); }
+.explain-item strong { color: var(--ink); }
+.explain-item a { color: var(--teal); text-decoration: none; }
+.explain-item a:hover { text-decoration: underline; }
+
+.explain-sources {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.explain-sources a { color: var(--teal); text-decoration: none; }
+.explain-sources a:hover { text-decoration: underline; }
+
 .site-footer {
   margin-top: 32px;
   padding-top: 18px;
@@ -509,10 +547,12 @@ input:focus, select:focus {
   .page { padding: 20px 14px 36px; }
   .big-number { font-size: 56px; }
   .map-legend { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .explain-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 480px) {
   .fact-grid { grid-template-columns: repeat(2, 1fr); }
   .header-meta { display: none; }
   .map-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .explain-grid { grid-template-columns: 1fr; }
 }

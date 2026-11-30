@@ -14,7 +14,7 @@
         <span class="sun-mark" aria-hidden="true"></span>
         <div>
           <h1>晒多久？</h1>
-          <p>中国实时紫外线与维生素 D 日晒时长查询</p>
+          <p>用当天真实紫外线，估算晒太阳合成维生素 D 需要多久</p>
         </div>
       </div>
       <div class="header-meta">
@@ -129,9 +129,37 @@
       </p>
     </section>
 
+    <section class="panel explain-panel" aria-labelledby="explain-title">
+      <h2 id="explain-title">关于这个工具</h2>
+      <div class="explain-grid">
+        <div class="explain-item">
+          <h3>数据从哪来</h3>
+          <p>紫外线与天气来自 <a href="https://open-meteo.com/">Open-Meteo</a> 当日预报。推荐时长只用<strong>实际 UV</strong>；晴空 UV 仅作参考，不参与计算。</p>
+        </div>
+        <div class="explain-item">
+          <h3>时长怎么算</h3>
+          <p>先由实际 UV 得到换算系数 K（按文献锚点连续插值），再按目标剂量、肤色、年龄和 BMI 调整。计算过程在结果里逐项展开。</p>
+        </div>
+        <div class="explain-item">
+          <h3>为什么和旧地图不同</h3>
+          <p>旧地图是冬至日加多年平均云量的"典型冬日"估算；这里按<strong>今天真实天气</strong>。今天更晴朗就更短，更阴霾就更长。</p>
+        </div>
+        <div class="explain-item">
+          <h3>精确性与局限</h3>
+          <p>系数均为估算量级，未考虑防晒、衣物遮挡、药物与疾病。结果仅供科普参考，<strong>不构成医疗建议</strong>；请按需检测血清 25(OH)D。</p>
+        </div>
+      </div>
+      <p class="explain-sources">
+        地名索引：<a href="https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov">AreaCity</a>（MIT） ·
+        方法：<a href="docs/MODEL.md">计算说明</a> ·
+        系数：<a href="docs/PARAMETER_PROPOSAL.md">参数提案</a> ·
+        源码：<a href="https://github.com/hesievan/vitd-sun-exposure-china">GitHub</a>
+      </p>
+    </section>
+
     <footer class="site-footer">
-      <p>数据：<a href="https://open-meteo.com/">Open-Meteo</a> · 方法：<a href="docs/MODEL.md">计算说明</a> · 系数来源：<a href="docs/PARAMETER_PROPOSAL.md">参数提案</a></p>
-      <p>本项目为科普估算工具，结果不构成医疗建议。原研究文献、脚本与地图保存在 <code>日照/</code> 目录。</p>
+      <p>本项目为科普估算工具，结果不构成医疗建议。</p>
+      <p>原研究文献与计算说明保存在 <code>日照/</code> 目录；旧脚本、配图与中间产物未随仓库发布。</p>
     </footer>
   </div>
 
