@@ -34,12 +34,12 @@ export function colorForUvi(uvi) {
 
 export const LEGEND = [
   { label: '极易', minutes: '≤10′', uvi: 'UVI ≥ 7.2', color: '#c0392b' },
-  { label: '容易', minutes: '10–14′', uvi: 'UVI 5–7.2', color: '#e6762a' },
-  { label: '可行', minutes: '18–22′', uvi: 'UVI 4.1–5', color: '#f2b03d' },
-  { label: '需坚持', minutes: '22–30′', uvi: 'UVI 3–4.1', color: '#79a98b' },
-  { label: '困难', minutes: '48–60′', uvi: 'UVI 2.4–3', color: '#8fb8d4' },
-  { label: '极难', minutes: '60–75′', uvi: 'UVI 1.9–2.4', color: '#5b83b3' },
-  { label: '晒不出', minutes: '>75′', uvi: 'UVI < 1.9', color: '#2f4b73' },
+  { label: '容易', minutes: '10–16′', uvi: 'UVI 5–7.2', color: '#e6762a' },
+  { label: '可行', minutes: '16–21′', uvi: 'UVI 4.1–5', color: '#f2b03d' },
+  { label: '需坚持', minutes: '21–39′', uvi: 'UVI 3–4.1', color: '#79a98b' },
+  { label: '困难', minutes: '39–56′', uvi: 'UVI 2.4–3', color: '#8fb8d4' },
+  { label: '极难', minutes: '56–76′', uvi: 'UVI 1.9–2.4', color: '#5b83b3' },
+  { label: '晒不出', minutes: '>76′', uvi: 'UVI < 1.9', color: '#2f4b73' },
 ];
 
 function prepare(points, values) {

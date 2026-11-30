@@ -71,7 +71,7 @@ https://api.open-meteo.com/v1/forecast
 ### 5.1 基准模型（沿用现有项目）
 
 ```
-UVI 分段系数 K：UVI ≥ 5 → 72；3 ≤ UVI < 5 → 90；UVI < 3 → 144
+UVI 系数 K：锚点 (2,144) / (4,90) / (6,72) 线性插值，区间外钳制，消除分段跳变
 t_400 = K / UVI   （分钟，东亚中等肤色、8–10% 体表面积）
 ```
 
@@ -130,7 +130,9 @@ ES Modules，函数式纯计算与 DOM 渲染分离；命名用英文小驼峰�
 ```js
 export function recommendMinutes({ uvi, doseIu, skinFactor, ageFactor, obesityFactor }) {
   if (!Number.isFinite(uvi) || uvi <= 0) return null;
-  const k = uvi >= 5 ? 72 : uvi >= 3 ? 90 : 144;
+  if (uvi <= 2) return 144;
+  if (uvi >= 6) return 72;
+  return uvi < 4 ? 144 - 27 * (uvi - 2) : 90 - 9 * (uvi - 4);
   const effectiveDose = doseIu * obesityFactor;
   return (k / uvi) * (effectiveDose / 400) * skinFactor * ageFactor;
 }

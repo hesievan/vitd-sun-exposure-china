@@ -14,15 +14,21 @@ import {
   GUARDRAIL_MINUTES,
 } from '../assets/js/model.js';
 
-test('K 分段系数在边界处取值正确', () => {
-  assert.equal(kForUvi(2.99), 144);
-  assert.equal(kForUvi(3), 90);
-  assert.equal(kForUvi(4.99), 90);
-  assert.equal(kForUvi(5), 72);
-  assert.equal(kForUvi(100), 72);
+test('K 系数按文献锚点连续插值，无断崖', () => {
   assert.equal(kForUvi(0), null);
   assert.equal(kForUvi(-1), null);
   assert.equal(kForUvi(Number.NaN), null);
+  assert.equal(kForUvi(1.5), 144);
+  assert.equal(kForUvi(2), 144);
+  assert.equal(kForUvi(3), 117);
+  assert.equal(kForUvi(4), 90);
+  assert.equal(kForUvi(5), 81);
+  assert.equal(kForUvi(6), 72);
+  assert.equal(kForUvi(100), 72);
+
+  // UVI=3 与 5 附近不再有几十分钟的跳变
+  assert.ok(Math.abs(kForUvi(3.01) - kForUvi(2.99)) < 1);
+  assert.ok(Math.abs(kForUvi(5.01) - kForUvi(4.99)) < 1);
 });
 
 test('肤色与年龄倍数', () => {
@@ -84,7 +90,7 @@ test('最佳时段返回峰值前后连续区间', () => {
 
 test('推荐时长按剂量、肤色、年龄、体型正确缩放', () => {
   const base = recommend({ uvi: 2.55, doseIu: 400, skinType: 'IV', age: 30, bmiKey: 'normal' });
-  assert.ok(Math.abs(base.minutes - 144 / 2.55) < 1e-9);
+  assert.ok(Math.abs(base.minutes - kForUvi(2.55) / 2.55) < 1e-9);
   assert.equal(base.baselineMinutes, base.minutes);
   assert.equal(base.guardrail, false);
 

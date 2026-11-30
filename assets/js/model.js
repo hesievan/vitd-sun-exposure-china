@@ -30,12 +30,17 @@ export const BMI_BANDS = Object.freeze([
 export const DOSE_OPTIONS = Object.freeze([400, 600, 1000]);
 export const GUARDRAIL_MINUTES = 90;
 
-/** UVI 分段系数 K（分钟·UVI），来自文献校准的分段经验模型。 */
+/**
+ * UV→合成时长的系数 K（分钟·UVI）。
+ * 以文献锚点 (2,144) / (4,90) / (6,72) 做线性插值，区间外钳制；
+ * 保留原经验模型的校准值，同时消除 UVI=3 与 5 处的人为跳变。
+ */
 export function kForUvi(uvi) {
   if (!Number.isFinite(uvi) || uvi <= 0) return null;
-  if (uvi >= 5) return 72;
-  if (uvi >= 3) return 90;
-  return 144;
+  if (uvi <= 2) return 144;
+  if (uvi >= 6) return 72;
+  if (uvi < 4) return 144 - 27 * (uvi - 2);
+  return 90 - 9 * (uvi - 4);
 }
 
 export function skinFactor(phototype) {
