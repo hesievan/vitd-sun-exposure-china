@@ -506,7 +506,54 @@ function paintMap() {
   drawCityLabels(ctx, cities, helper);
 }
 
-async function loadMap() {
+const MAP_CACHE_PREFIX = 'vitd-map-v1-';
+
+function localDateKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function readMapCache(allowStale = false) {
+  try {
+    const raw = localStorage.getItem(MAP_CACHE_PREFIX + localDateKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed.values) || parsed.values.length !== MAP_GRID.length) return null;
+    if (!allowStale && parsed.date && parsed.date !== localDateKey()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeMapCache(date, values) {
+  try {
+    localStorage.setItem(MAP_CACHE_PREFIX + localDateKey(), JSON.stringify({ date, values }));
+  } catch {
+    // 隐私模式或配额不足时静默失败
+  }
+}
+
+function applyMapValues(values, date, note) {
+  mapValues = values;
+  mapDate.textContent = date || '今日';
+  mapProgress.hidden = true;
+  mapStatus.hidden = false;
+  mapStatus.textContent = note;
+  paintMap();
+}
+
+/** force=true 时跳过缓存强制联网刷新。 */
+async function loadMap(force = false) {
+  // 先用当日缓存秒开，避免重复消耗 API 额度
+  if (!force) {
+    const cached = readMapCache();
+    if (cached) {
+      applyMapValues(cached.values, cached.date, `已加载 ${cached.values.length} 个网格点 · 使用今日缓存（点「刷新地图」可联网更新）。`);
+      return;
+    }
+  }
+
   if (mapRequest) mapRequest.abort();
   mapRequest = new AbortController();
   mapStatus.hidden = true;
@@ -523,17 +570,22 @@ async function loadMap() {
         mapProgressText.textContent = `已获取 ${done} / ${total} 个网格点（${pct}%）`;
       },
     });
-    mapValues = values;
-    mapDate.textContent = date || '今日';
-    mapProgress.hidden = true;
-    mapStatus.hidden = false;
-    mapStatus.textContent = `已加载 ${values.length} 个网格点 · Open-Meteo 当日预报，分级按固定基准口径。`;
-    paintMap();
+    writeMapCache(date, values);
+    applyMapValues(values, date, `已加载 ${values.length} 个网格点 · Open-Meteo 当日预报，分级按固定基准口径。`);
   } catch (error) {
     if (error.name === 'AbortError') return;
+    const cached = readMapCache(true);
+    if (cached) {
+      applyMapValues(
+        cached.values,
+        cached.date,
+        `联网更新失败（${error.message}），已回退到 ${cached.date} 的缓存数据。`,
+      );
+      return;
+    }
     mapProgress.hidden = true;
     mapStatus.hidden = false;
-    mapStatus.textContent = `加载失败：${error.message}。请稍后重试。`;
+    mapStatus.textContent = `加载失败：${error.message}。请稍后重试；成功加载一次后会缓存当天数据。`;
   } finally {
     $('map-reload').disabled = false;
   }
@@ -549,13 +601,13 @@ document.querySelectorAll('.view-tabs button').forEach((button) => {
     $('view-map').hidden = !isMap;
     if (isMap) {
       renderLegend();
-      if (!mapValues) loadMap();
+      if (!mapValues) loadMap(false);
       else requestAnimationFrame(paintMap);
     }
   });
 });
 
-$('map-reload').addEventListener('click', loadMap);
+$('map-reload').addEventListener('click', () => loadMap(true));
 
 let resizeTimer = null;
 window.addEventListener('resize', () => {

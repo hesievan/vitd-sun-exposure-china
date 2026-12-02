@@ -2,7 +2,9 @@
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
-const BATCH_SIZE = 320;
+const BATCH_SIZE = 480;
+const MAX_RETRY_WAIT_MS = 10000;
+const REQUEST_TIMEOUT_MS = 20000;
 
 export function buildGeocodeUrl(name) {
   const url = new URL(GEOCODE_URL);
@@ -58,11 +60,21 @@ async function fetchBatch(points, signal) {
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const response = await fetch(buildBatchForecastUrl(points), { signal });
+      // 单次请求超时，避免连接挂死
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
+      const merged = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
+      let response;
+      try {
+        response = await fetch(buildBatchForecastUrl(points), { signal: merged });
+      } finally {
+        clearTimeout(timer);
+      }
       if (response.status === 429 || response.status >= 500) {
         const retryAfter = Number(response.headers.get('retry-after'));
+        // 关键：Retry-After 可能是 1200 秒以上，不能盲等，否则页面会卡死
         const wait = Number.isFinite(retryAfter) && retryAfter > 0
-          ? retryAfter * 1000
+          ? Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
           : 3000 * (attempt + 1);
         throw new Error(`retryable:${response.status}:${wait}`);
       }
@@ -73,6 +85,7 @@ async function fetchBatch(points, signal) {
       return data;
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (error.name === 'AbortError') throw new Error('请求超时，请检查网络后重试');
       lastError = error;
       const parts = String(error.message).split(':');
       if (parts[0] !== 'retryable') throw error;
@@ -81,7 +94,10 @@ async function fetchBatch(points, signal) {
   }
   if (String(lastError?.message).startsWith('retryable:')) {
     const status = lastError.message.split(':')[1];
-    throw new Error(`天气服务暂时限流（HTTP ${status}），请稍后重试`);
+    const hint = status === '429'
+      ? '已用尽本小时免费额度（5000 次/小时），请稍后重试'
+      : `天气服务暂时不可用（HTTP ${status}）`;
+    throw new Error(hint);
   }
   throw lastError;
 }
