@@ -70,9 +70,13 @@ async function fetchBatch(points, signal) {
       } finally {
         clearTimeout(timer);
       }
-      if (response.status === 429 || response.status >= 500) {
+      if (response.status === 429) {
+        // 同一小时内重试没有意义，直接快速失败，避免让用户干等
+        throw new Error('已用尽本小时免费额度（5000 次/小时），请约一小时后重试，或先用单点查询');
+      }
+      if (response.status >= 500) {
         const retryAfter = Number(response.headers.get('retry-after'));
-        // 关键：Retry-After 可能是 1200 秒以上，不能盲等，否则页面会卡死
+        // Retry-After 可能上千秒，必须封顶，否则页面会卡死
         const wait = Number.isFinite(retryAfter) && retryAfter > 0
           ? Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
           : 3000 * (attempt + 1);
@@ -94,10 +98,7 @@ async function fetchBatch(points, signal) {
   }
   if (String(lastError?.message).startsWith('retryable:')) {
     const status = lastError.message.split(':')[1];
-    const hint = status === '429'
-      ? '已用尽本小时免费额度（5000 次/小时），请稍后重试'
-      : `天气服务暂时不可用（HTTP ${status}）`;
-    throw new Error(hint);
+    throw new Error(`天气服务暂时不可用（HTTP ${status}），请稍后重试`);
   }
   throw lastError;
 }

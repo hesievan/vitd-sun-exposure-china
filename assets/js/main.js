@@ -585,7 +585,7 @@ async function loadMap(force = false) {
     }
     mapProgress.hidden = true;
     mapStatus.hidden = false;
-    mapStatus.textContent = `加载失败：${error.message}。请稍后重试；成功加载一次后会缓存当天数据。`;
+    mapStatus.textContent = `加载失败：${error.message}。单点查询仍可使用；成功加载一次地图后会缓存当天数据。`;
   } finally {
     $('map-reload').disabled = false;
   }
