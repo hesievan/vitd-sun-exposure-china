@@ -64,6 +64,20 @@
           </div>
 
           <div class="field">
+            <span class="label">暴露的皮肤部位</span>
+            <div class="part-grid" id="part-group" role="group" aria-label="暴露的皮肤部位">
+              <label class="part-chip"><input type="checkbox" value="face" checked><span>面部</span></label>
+              <label class="part-chip"><input type="checkbox" value="hands" checked><span>双手</span></label>
+              <label class="part-chip"><input type="checkbox" value="forearms"><span>前臂</span></label>
+              <label class="part-chip"><input type="checkbox" value="upperarms"><span>上臂</span></label>
+              <label class="part-chip"><input type="checkbox" value="calves"><span>小腿</span></label>
+              <label class="part-chip"><input type="checkbox" value="thighs"><span>大腿</span></label>
+              <label class="part-chip"><input type="checkbox" value="torso"><span>躯干</span></label>
+            </div>
+            <p class="hint" id="exposure-hint">面部 + 双手 ≈ 10% 体表面积，为模型基准</p>
+          </div>
+
+          <div class="field">
             <span class="label">肥胖情况（BMI）</span>
             <div class="segmented" id="bmi-group" role="group" aria-label="BMI 分类">
               <button type="button" data-bmi="under">偏瘦</button>
@@ -124,7 +138,7 @@
       <div class="map-canvas-wrap"><canvas id="map-canvas" width="900" height="558" aria-label="中国当日 UV 等时长地图"></canvas></div>
       <div id="map-legend" class="map-legend"></div>
       <p class="map-note">
-        地图按当日预报 UV 分级着色，颜色对应基准口径下的合成时长区间；白底标签为城市基准时长，<strong>✕</strong> 表示该城市今日 UV 低于合成阈值。灰色斜纹区为「无法合成」。
+        地图按当日预报 UV 分级着色，颜色对应基准口径下的合成时长区间；白底标签为城市基准时长，<strong>✕</strong> 表示该城市今日 UV 低于合成阈值。灰色斜纹区为「无法合成」；右下角为南海诸岛与十段线插图。
         数据为 Open-Meteo 当日预报（约 1° 网格 + IDW 插值），仅供科普参考，不构成医疗建议。
       </p>
     </section>

@@ -45,6 +45,46 @@ export const BMI_BANDS = Object.freeze([
 export const DOSE_OPTIONS = Object.freeze([400, 600, 1000]);
 export const GUARDRAIL_MINUTES = 90;
 
+/** 模型基准暴露面积：脸 + 手背 ≈ 10%（Religi BE=0.08 / Park α=0.1）。 */
+export const BASELINE_EXPOSURE_PCT = 10;
+
+/**
+ * 可勾选的暴露部位，数值为「相对基准的暴露权重」而非解剖学百分比。
+ *
+ * 为什么要用权重而不是 Wallace 九分法：文献校准用的是「面 + 手背」的经验值
+ * 8–10%，而九分法算出的「面部 3.5% + 双手 2.5%」只有 6%。两者口径不同，
+ * 直接套用会让默认状态的时长凭空变长 67%。因此以文献经验值为锚点，
+ * 把默认勾选（面部 + 双手）定为 10%，其他部位按九分法比例换算。
+ */
+export const BODY_PARTS = Object.freeze([
+  { key: 'face', label: '面部', pct: 5.8, hint: '头颈共 9%，面部约占其中 2/3' },
+  { key: 'hands', label: '双手', pct: 4.2, hint: '手背 + 手掌' },
+  { key: 'forearms', label: '前臂', pct: 6, hint: '双前臂，短袖露出' },
+  { key: 'upperarms', label: '上臂', pct: 12, hint: '双上臂，无袖露出' },
+  { key: 'calves', label: '小腿', pct: 19, hint: '双小腿，短裤或裙装' },
+  { key: 'thighs', label: '大腿', pct: 24, hint: '双大腿' },
+  { key: 'torso', label: '躯干', pct: 48, hint: '前后躯干，泳装水平' },
+]);
+
+/** 默认勾选：面部 + 双手，对应模型的 10% 基准。 */
+export const DEFAULT_EXPOSED = Object.freeze(['face', 'hands']);
+
+/** 由勾选部位计算暴露百分比（以文献 10% 基准为锚点，上限 100%）。 */
+export function exposurePct(exposedKeys) {
+  const keys = Array.isArray(exposedKeys) ? exposedKeys : DEFAULT_EXPOSED;
+  const sum = BODY_PARTS
+    .filter((part) => keys.includes(part.key))
+    .reduce((total, part) => total + part.pct, 0);
+  return Math.min(100, Math.round(sum * 10) / 10);
+}
+
+/** 暴露因子：乘在时长端。暴露越多，因子越小。无暴露时返回 null。 */
+export function exposureFactor(exposedKeys) {
+  const pct = exposurePct(exposedKeys);
+  if (pct <= 0) return null;
+  return BASELINE_EXPOSURE_PCT / pct;
+}
+
 /**
  * 个人系数总倍数超过此值时，视为超出模型实证范围。
  * 没有任何研究测量过肤色 × 年龄 × BMI 的乘积效应。
@@ -176,21 +216,33 @@ export function bestWindow(hourly) {
 
 /**
  * 推荐时长。剂量与肥胖剂量倍数先相乘形成有效目标剂量，
- * 再按 K/UVI 换算，最后乘肤色与年龄倍数。
- * UVI 低于阈值时 valid=false，minutes 为 null。
+ * 再按 K/UVI 换算，最后乘肤色、年龄与暴露因子。
+ * UVI 低于阈值或无暴露时 valid=false，minutes 为 null。
  */
-export function recommend({ uvi, doseIu = 400, skinType = 'IV', age = 30, bmiKey = 'normal' }) {
+export function recommend({
+  uvi,
+  doseIu = 400,
+  skinType = 'IV',
+  age = 30,
+  bmiKey = 'normal',
+  exposed = DEFAULT_EXPOSED,
+}) {
   const dose = DOSE_OPTIONS.includes(doseIu) ? doseIu : 400;
   const skin = skinFactor(skinType);
   const ageF = ageFactor(age);
   const obesity = bmiFactorByKey(bmiKey);
+  const exposure = exposureFactor(exposed);
+  const exposurePctValue = exposurePct(exposed);
   const effectiveDose = dose * obesity;
-  const valid = isAboveThreshold(uvi);
+  const noExposure = exposure === null;
+  const valid = isAboveThreshold(uvi) && !noExposure;
   const k = valid ? kForUvi(uvi) : null;
   const baselineMinutes = valid ? k / uvi : null;
-  const minutes = valid ? baselineMinutes * (effectiveDose / 400) * skin * ageF : null;
+  const minutes = valid
+    ? baselineMinutes * (effectiveDose / 400) * skin * ageF * exposure
+    : null;
   const upperMinutes = valid ? minutes * uncertaintyFactor(uvi) : null;
-  const stacking = skin * ageF * obesity;
+  const stacking = skin * ageF * obesity * (exposure ?? 1);
   return {
     uvi,
     k,
@@ -199,12 +251,15 @@ export function recommend({ uvi, doseIu = 400, skinType = 'IV', age = 30, bmiKey
     skinFactor: skin,
     ageFactor: ageF,
     obesityFactor: obesity,
+    exposureFactor: exposure,
+    exposurePct: exposurePctValue,
     baselineMinutes,
     minutes,
     upperMinutes,
     uncertainty: valid ? uncertaintyFactor(uvi) : null,
     valid,
-    belowThreshold: !valid && Number.isFinite(uvi) && uvi > 0,
+    belowThreshold: !valid && Number.isFinite(uvi) && uvi > 0 && !noExposure,
+    noExposure,
     guardrail: valid && minutes > GUARDRAIL_MINUTES,
     stacking,
     stackingExceeded: valid && stacking > STACKING_LIMIT,

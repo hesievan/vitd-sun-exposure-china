@@ -5,6 +5,8 @@ import {
   MINOR_AGE,
   STACKING_LIMIT,
   kForUvi,
+  exposurePct,
+  exposureFactor,
   isAboveThreshold,
   uncertaintyFactor,
   skinFactor,
@@ -211,4 +213,58 @@ test('分钟格式化', () => {
   assert.equal(formatMinutes(1500), '>999');
   assert.equal(formatMinutes(1500, 9999), '1500');
   assert.equal(formatMinutes(20000, 9999), '>9999');
+});
+
+// ---- 暴露面积 ----
+import {
+  BASELINE_EXPOSURE_PCT,
+  BODY_PARTS,
+  DEFAULT_EXPOSED,
+} from '../assets/js/model.js';
+
+test('默认暴露（面部 + 双手）精确等于模型基准 10%', () => {
+  assert.equal(BASELINE_EXPOSURE_PCT, 10);
+  assert.equal(exposurePct(DEFAULT_EXPOSED), 10);
+  assert.equal(exposureFactor(DEFAULT_EXPOSED), 1);
+  // 不传 exposed 时也用默认，与旧行为一致
+  const r = recommend({ uvi: 3 });
+  assert.equal(r.exposureFactor, 1);
+  assert.ok(Math.abs(r.minutes - kForUvi(3) / 3) < 1e-9);
+});
+
+test('暴露面积与时长严格成反比', () => {
+  const base = recommend({ uvi: 3, exposed: DEFAULT_EXPOSED }); // 10%
+  // 任取一组更少的暴露：时长应按 10/pct 放大
+  const less = recommend({ uvi: 3, exposed: ['face'] });
+  assert.ok(Math.abs(less.exposureFactor - 10 / less.exposurePct) < 1e-9);
+  assert.ok(Math.abs(less.minutes / base.minutes - base.exposurePct / less.exposurePct) < 1e-9);
+  assert.ok(less.minutes > base.minutes);
+
+  // 反向：暴露更多 → 时长更短，且比值等于面积反比
+  const more = recommend({ uvi: 3, exposed: ['face', 'hands', 'forearms', 'upperarms', 'calves'] });
+  assert.ok(more.exposurePct > base.exposurePct);
+  assert.ok(more.minutes < base.minutes);
+  assert.ok(Math.abs(more.minutes / base.minutes - base.exposurePct / more.exposurePct) < 1e-9);
+});
+
+test('全遮蔽时无法合成，不产生数字', () => {
+  const r = recommend({ uvi: 5, exposed: [] });
+  assert.equal(r.exposurePct, 0);
+  assert.equal(r.exposureFactor, null);
+  assert.equal(r.noExposure, true);
+  assert.equal(r.valid, false);
+  assert.equal(r.minutes, null);
+  assert.equal(r.belowThreshold, false, '无暴露不算「低于阈值」');
+});
+
+test('暴露百分比上限 100%', () => {
+  const all = BODY_PARTS.map((p) => p.key);
+  assert.equal(exposurePct(all), 100);
+  assert.ok(exposureFactor(all) > 0);
+});
+
+test('部位表键唯一且均为正值', () => {
+  const keys = BODY_PARTS.map((p) => p.key);
+  assert.equal(new Set(keys).size, keys.length);
+  BODY_PARTS.forEach((p) => assert.ok(p.pct > 0));
 });

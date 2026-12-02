@@ -12,6 +12,10 @@ import {
   ageBand,
   SKIN_FACTORS,
   VITD_UVI_THRESHOLD,
+  BODY_PARTS,
+  DEFAULT_EXPOSED,
+  exposurePct,
+  exposureFactor,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +27,7 @@ const ageInput = $('age-input');
 const skinSelect = $('skin-select');
 const bmiGroup = $('bmi-group');
 const doseGroup = $('dose-group');
+const partGroup = $('part-group');
 const resultContent = $('result-content');
 const locationLabel = $('location-label');
 
@@ -73,6 +78,27 @@ function uviLevel(uvi) {
   return '极高';
 }
 
+function exposedParts() {
+  return [...partGroup.querySelectorAll('input:checked')].map((input) => input.value);
+}
+
+function updateExposureHint() {
+  const keys = exposedParts();
+  const pct = exposurePct(keys);
+  const factor = exposureFactor(keys);
+  const el = $('exposure-hint');
+  if (factor === null) {
+    el.textContent = '未勾选任何部位：皮肤完全遮蔽时无法通过日晒合成';
+    return;
+  }
+  if (pct === 10) {
+    el.textContent = `面部 + 双手 ≈ 10% 体表面积，为模型基准（因子 ×1.00）`;
+    return;
+  }
+  const rel = factor < 1 ? `比基准短 ${Math.round((1 - factor) * 100)}%` : `比基准长 ${Math.round((factor - 1) * 100)}%`;
+  el.textContent = `暴露约 ${pct}% 体表面积 · 因子 ×${factor.toFixed(2)} · ${rel}`;
+}
+
 function updateHints() {
   const band = ageBand(Number(ageInput.value));
   const minor = Number(ageInput.value) < 18;
@@ -82,6 +108,7 @@ function updateHints() {
   const skin = skinSelect.value;
   $('skin-hint').textContent = `${skin} 型 · 时长系数 ×${SKIN_FACTORS[skin].toFixed(2)}`;
   $('bmi-hint').textContent = BMI_HINTS[activeBmi];
+  updateExposureHint();
 }
 
 function setActiveButton(group, button) {
@@ -158,6 +185,7 @@ function renderResult(location, data) {
     skinType,
     age,
     bmiKey: activeBmi,
+    exposed: exposedParts(),
   });
 
   const offset = Number(data.utc_offset_seconds) || 0;
@@ -233,9 +261,11 @@ function renderResult(location, data) {
 
   // ---- 无法合成状态 ----
   if (!result.valid) {
-    const reason = peak.value <= 0
-      ? '今日预报 UV 为 0（极夜或数据缺失）。'
-      : `今日预报 UV 峰值仅 ${peak.value.toFixed(1)}，低于皮肤合成维生素 D 的阈值 UVI ${VITD_UVI_THRESHOLD.toFixed(1)}。低于该阈值时 UVB 被大气吸收，无论晒多久都几乎无法合成。`;
+    const reason = result.noExposure
+      ? '未勾选任何暴露部位。皮肤完全被衣物遮蔽时，紫外线无法到达皮肤，不能通过日晒合成。'
+      : peak.value <= 0
+        ? '今日预报 UV 为 0（极夜或数据缺失）。'
+        : `今日预报 UV 峰值仅 ${peak.value.toFixed(1)}，低于皮肤合成维生素 D 的阈值 UVI ${VITD_UVI_THRESHOLD.toFixed(1)}。低于该阈值时 UVB 被大气吸收，无论晒多久都几乎无法合成。`;
     const noWindowHtml = `<div class="window-card threshold-window">
          <span class="kicker">今日最佳晒太阳时段</span>
          <strong>无可用时段</strong>
@@ -251,7 +281,7 @@ function renderResult(location, data) {
       ${factsHtml}
       <div class="guardrail threshold-guardrail">
         <strong>建议口服补充维生素 D</strong>
-        日晒不是可行的合成途径。请咨询医生或检测血清 25(OH)D 后按需补充。
+        ${result.noExposure ? '若条件允许，露出面部和双手即可恢复合成；否则请考虑补充剂。' : '日晒不是可行的合成途径。请咨询医生或检测血清 25(OH)D 后按需补充。'}
       </div>
       <div class="disclaimer">UV 为当日预报值，仅供参考，不构成医疗建议。</div>`;
     return;
@@ -268,7 +298,7 @@ function renderResult(location, data) {
   const stackingHtml = result.stackingExceeded
     ? `<div class="notice">
          <strong>参数组合已超出模型的实证范围</strong>
-         肤色 × 年龄 × 体型的总倍数为 ${result.stacking.toFixed(1)}×。没有任何研究测量过这些因子的乘积效应，连乘是建模假设而非实证结论。对于该组合，建议直接检测血清 25(OH)D，而非依赖日晒估算。
+         肤色 × 年龄 × 体型 × 暴露的总倍数为 ${result.stacking.toFixed(1)}×。没有任何研究测量过这些因子的乘积效应，连乘是建模假设而非实证结论。对于该组合，建议直接检测血清 25(OH)D，而非依赖日晒估算。
        </div>`
     : '';
 
@@ -300,9 +330,10 @@ function renderResult(location, data) {
     ${factsHtml}
     <div class="breakdown">
       <h3>这个数字怎么来的</h3>
-      <div class="breakdown-row"><span>基准时长（400 IU / III–IV 型 / 青年 / 正常体重）</span><span>${formatMinutes(result.baselineMinutes)} min</span></div>
+      <div class="breakdown-row"><span>基准时长（400 IU / III–IV 型 / 青年 / 正常体重 / 10% 暴露）</span><span>${formatMinutes(result.baselineMinutes)} min</span></div>
       <div class="breakdown-row"><span>目标剂量</span><span>${doseText}</span></div>
       <div class="breakdown-row"><span>肤色</span><span>${skinType} 型 ×${result.skinFactor.toFixed(2)}</span></div>
+      <div class="breakdown-row"><span>暴露面积</span><span>约 ${result.exposurePct}% 体表 ×${result.exposureFactor.toFixed(2)}</span></div>
       <div class="breakdown-row"><span>年龄</span><span>${band.label} ×${result.ageFactor.toFixed(2)}</span></div>
       <div class="breakdown-row"><span>不确定度上界（UVI ${peak.value.toFixed(1)} 段）</span><span>×${result.uncertainty.toFixed(1)}</span></div>
       <div class="breakdown-row total"><span>估算区间</span><span>${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)} min</span></div>
@@ -313,7 +344,7 @@ function renderResult(location, data) {
     ${ageNoteHtml}
     <div class="disclaimer">
       推荐时长只依据当日实际预报 UV，晴空值仅作参考、不参与计算。UV 为逐小时预报值（前一小时平均），云量变化可使实际值偏差 50% 以上。
-      结果为估算区间，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒、衣物遮挡、疾病与用药。
+      结果为估算区间，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒与用药；暴露面积按勾选部位估算。
       若存在维生素 D 缺乏风险，请咨询医生并检测血清 25(OH)D。数据：Open-Meteo；方法：<a href="docs/MODEL.md">计算说明</a>。
     </div>`;
 }
@@ -342,6 +373,7 @@ doseGroup.addEventListener('click', (event) => {
   setActiveButton(doseGroup, button);
 });
 
+partGroup.addEventListener('change', updateHints);
 skinSelect.addEventListener('change', updateHints);
 ageInput.addEventListener('input', updateHints);
 

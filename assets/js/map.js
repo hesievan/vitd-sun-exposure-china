@@ -3,6 +3,8 @@
  * 与 scratch/render_dec_map.py 的投影和配色口径保持一致。
  */
 import { MAP_BOUNDARY, MAP_PROVINCES } from './map-boundary.js';
+import { MAP_DASHLINE } from './map-dashline.js';
+import { MAP_SOUTH_SEA, SOUTH_SEA_EXTENT } from './map-southsea.js';
 import { kForUvi, VITD_UVI_THRESHOLD, isAboveThreshold } from './model.js';
 
 const DEG = Math.PI / 180;
@@ -163,9 +165,104 @@ function buildHatchCanvas(raster) {
   return c;
 }
 
+/**
+ * 城市标注优先级（靠前优先占位）。标注采用贪心避让：
+ * 依次尝试 9 个候选位置，放不下就省略标签，保证互不遮挡。
+ */
+
+/** 在右下角绘制南海诸岛插图（十段线 + 岛屿）。返回其矩形，供标注避让。 */
+function drawSouthSeaInset(ctx, width, height) {
+  const w = 142;
+  const h = 196;
+  const margin = 14;
+  const x = width - w - margin;
+  const y = height - h - margin;
+
+  ctx.save();
+  // 背板
+  ctx.fillStyle = 'rgba(255,255,255,0.97)';
+  ctx.strokeStyle = '#1b2b3a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // 标题
+  ctx.fillStyle = '#1b2b3a';
+  ctx.font = '700 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('南海诸岛', x + w / 2, y + 12);
+
+  // 内区裁剪 + 海面底色
+  const pad = 7;
+  const inner = { x: x + pad, y: y + 22, w: w - pad * 2, h: h - 30 };
+  ctx.beginPath();
+  ctx.rect(inner.x, inner.y, inner.w, inner.h);
+  ctx.clip();
+  ctx.fillStyle = '#e9f1f8';
+  ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
+
+  // 等距圆柱投影到内区
+  const [lon0, lat0, lon1, lat1] = SOUTH_SEA_EXTENT;
+  const scale = Math.min(inner.w / (lon1 - lon0), inner.h / (lat1 - lat0));
+  const ox = inner.x + (inner.w - (lon1 - lon0) * scale) / 2 - lon0 * scale;
+  const oy = inner.y + (inner.h - (lat1 - lat0) * scale) / 2 + lat1 * scale;
+  const toInset = ([lon, lat]) => [ox + lon * scale, oy - lat * scale];
+
+  // 岛屿：面积过小者画成圆点，保证可见
+  ctx.fillStyle = '#b9c9d8';
+  ctx.strokeStyle = '#93a6b8';
+  ctx.lineWidth = 0.45;
+  MAP_SOUTH_SEA.forEach((ring) => {
+    if (ring.length < 3) return;
+    const pts = ring.map(([lon, lat]) => toInset([lon, lat]));
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (span < 2.2) {
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  // 十段线
+  ctx.strokeStyle = '#c0392b';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  MAP_DASHLINE.forEach((seg) => {
+    ctx.beginPath();
+    seg.forEach(([lon, lat], i) => {
+      const [px, py] = toInset([lon, lat]);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  });
+
+  ctx.restore();
+  return { x, y, w, h };
+}
+
 const CITY_LABELS = [
-  '拉萨', '乌鲁木齐', '西宁', '兰州', '西安', '成都', '昆明', '哈尔滨',
-  '北京', '郑州', '上海', '武汉', '广州', '海口', '福州', '台北',
+  '北京', '上海', '广州', '成都', '重庆', '西安', '武汉', '哈尔滨',
+  '乌鲁木齐', '拉萨', '昆明', '兰州', '西宁', '郑州', '济南', '长沙',
+  '贵阳', '大同', '沈阳', '长春', '呼和浩特', '太原', '石家庄', '南京',
+  '杭州', '合肥', '南昌', '南宁', '海口', '福州', '台北', '银川',
+  '天津', '青岛', '大连', '三亚',
 ];
 
 /** 在 Canvas 上绘制全国等时长地图。返回用于城市标注的插值函数。 */
@@ -214,35 +311,103 @@ export function renderMap(canvas, points, values) {
   tracePath(ctx, MAP_BOUNDARY, toCanvas);
   ctx.stroke();
 
+  const insetRect = drawSouthSeaInset(ctx, width, height);
+
   return {
     uviAt(lon, lat) {
       const [x, y] = project(lon, lat);
       return idw(prepared, x, y);
     },
     toCanvas,
+    width,
+    height,
+    insetRect,
   };
 }
 
+function rectsOverlap(a, b, gap = 2) {
+  return a.x < b.x + b.w + gap
+    && a.x + a.w + gap > b.x
+    && a.y < b.y + b.h + gap
+    && a.y + a.h + gap > b.y;
+}
+
+/**
+ * 绘制城市标注，贪心避让：每个城市依次尝试 9 个候选位置，
+ * 取第一个不与已放置标签、地图边缘或南海插图重叠的位置；
+ * 都放不下时省略标签（保留城市圆点），宁缺不遮。
+ */
 export function drawCityLabels(ctx, cities, helper) {
-  ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+  const { width, height, insetRect } = helper;
+  ctx.font = '600 10px "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+
+  const placed = insetRect ? [{ x: insetRect.x - 4, y: insetRect.y - 4, w: insetRect.w + 8, h: insetRect.h + 8 }] : [];
+  const boxH = 16;
+
   cities.forEach((city) => {
     const uvi = helper.uviAt(city.lon, city.lat);
     const k = kForUvi(uvi);
     const minutes = isAboveThreshold(uvi) && k !== null ? Math.round(k / uvi) : null;
     const text = minutes === null ? `${city.name} ✕` : `${city.name} ${minutes}′`;
     const [cx, cy] = helper.toCanvas(project(city.lon, city.lat));
-    const w = ctx.measureText(text).width + 10;
-    ctx.fillStyle = minutes === null ? 'rgba(255,240,242,0.92)' : 'rgba(255,255,255,0.88)';
+    if (cx < 6 || cx > width - 6 || cy < 6 || cy > height - 6) return;
+
+    const boxW = ctx.measureText(text).width + 10;
+    const gap = 7;
+    const candidates = [
+      [cx, cy],                        // 居中（压在点上）
+      [cx + boxW / 2 + gap, cy],       // 右侧
+      [cx - boxW / 2 - gap, cy],       // 左侧
+      [cx, cy - boxH / 2 - gap],       // 上方
+      [cx, cy + boxH / 2 + gap],       // 下方
+      [cx + boxW / 2 + 4, cy - boxH - 3],
+      [cx - boxW / 2 - 4, cy - boxH - 3],
+      [cx + boxW / 2 + 4, cy + boxH + 3],
+      [cx - boxW / 2 - 4, cy + boxH + 3],
+    ];
+
+    let chosen = null;
+    for (const [lx, ly] of candidates) {
+      const rect = { x: lx - boxW / 2, y: ly - boxH / 2, w: boxW, h: boxH };
+      if (rect.x < 4 || rect.y < 4 || rect.x + rect.w > width - 4 || rect.y + rect.h > height - 4) continue;
+      if (placed.some((other) => rectsOverlap(rect, other))) continue;
+      chosen = { rect, lx, ly };
+      break;
+    }
+
+    // 城市圆点始终绘制
     ctx.beginPath();
-    ctx.roundRect(cx - w / 2, cy - 9, w, 18, 5);
+    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b2b3a';
     ctx.fill();
+
+    if (!chosen) return;
+    placed.push(chosen.rect);
+
+    // 引线（标签偏离圆点时）
+    const dx = chosen.lx - cx;
+    const dy = chosen.ly - cy;
+    if (Math.hypot(dx, dy) > 6) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(chosen.lx - Math.sign(dx) * Math.min(Math.abs(dx), 6), chosen.ly - Math.sign(dy) * Math.min(Math.abs(dy), 4));
+      ctx.strokeStyle = 'rgba(27,43,58,0.45)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = minutes === null ? 'rgba(255,240,242,0.94)' : 'rgba(255,255,255,0.9)';
     ctx.strokeStyle = 'rgba(27,43,58,0.35)';
     ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.roundRect(chosen.rect.x, chosen.rect.y, boxW, boxH, 4);
+    ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#1b2b3a';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, cx, cy);
+
+    ctx.fillStyle = minutes === null ? '#8b2438' : '#1b2b3a';
+    ctx.fillText(text, chosen.lx, chosen.ly);
   });
 }
 

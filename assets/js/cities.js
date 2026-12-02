@@ -17,6 +17,7 @@ export const CITIES = [
   { name: '济南', province: '山东', lat: 36.6512, lon: 117.1201 },
   { name: '郑州', province: '河南', lat: 34.7466, lon: 113.6254 },
   { name: '太原', province: '山西', lat: 37.8706, lon: 112.5489 },
+  { name: '大同', province: '山西', lat: 40.0768, lon: 113.3001 },
   { name: '石家庄', province: '河北', lat: 38.0428, lon: 114.5149 },
   { name: '呼和浩特', province: '内蒙古', lat: 40.8426, lon: 111.7492 },
   { name: '乌鲁木齐', province: '新疆', lat: 43.8256, lon: 87.6168 },

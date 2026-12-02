@@ -608,3 +608,62 @@ input:focus, select:focus {
 .threshold-window { background: var(--soft); border-color: var(--line); }
 .threshold-window .kicker, .threshold-window .sub { color: var(--muted); }
 .threshold-window strong { color: var(--muted); font-size: 18px; }
+
+/* ---- 暴露部位勾选 ---- */
+.part-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.part-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .12s ease, background .12s ease, color .12s ease;
+}
+
+.part-chip:hover { border-color: var(--teal); color: var(--teal); }
+
+.part-chip input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.part-chip:has(input:checked) {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber-dark);
+  box-shadow: 0 2px 0 var(--amber);
+}
+
+.part-chip input:focus-visible + span {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.part-chip .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+}
+
+.part-chip:has(input:checked) .dot { opacity: 1; }
+
+@media (max-width: 480px) {
+  .part-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
