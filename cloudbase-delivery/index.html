@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<script data-aiworks-event-tracking-bridge="1" data-aiworks-event-tracking-sha256="sha256-EoPGuFoq/s3r6h+3VAlMJ15toAPmybAFkhWE58QcZqI=" data-aiworks-event-tracking-ticket="__AIWORKS_EVENT_TRACKING_TICKET__">(()=>{try{const current=document.currentScript,ticket=current&&current.dataset.aiworksEventTrackingTicket,placeholder='__'+'AIWORKS_EVENT_TRACKING_TICKET'+'__';if(!ticket||ticket===placeholder)return;let sent=false;const send=data=>{if(sent)return false;let body;try{body=JSON.stringify({...data,deploy_uuid:ticket})}catch{return false}if(new TextEncoder().encode(body).byteLength>1048576)return false;sent=true;fetch("https://tracking.aiworks.site/api/v1/event_tracking",{method:'POST',headers:{'content-type':'application/json'},body,credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{});return true};if(self===top){const pageShow=()=>send({member_id:null,member_hash_id:null,client_id:null,element_type:'Page',log_type:'Show',view_url:location.href,is_iframe_show:0,client_timestamp:Date.now(),p_platform:'desktopweb'});if(document.readyState==='complete')queueMicrotask(pageShow);else addEventListener('load',pageShow,{once:true});return}const allowed=origin=>{try{const url=new URL(origin),host=url.hostname.toLowerCase();return url.protocol==='https:'&&(host==='zhihu.com'||host.endsWith('.zhihu.com'))}catch{return false}};const receive=event=>{if(sent||event.source!==parent||!allowed(event.origin))return;const data=event.data;if(!data||Array.isArray(data)||Object.prototype.toString.call(data)!=='[object Object]')return;if(send(data))removeEventListener('message',receive)};addEventListener('message',receive)}catch{}})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>晒多久？｜中国实时维生素 D 日晒时长查询</title>
+  <meta name="description" content="基于 Open-Meteo 实时紫外线数据与文献校准模型，按城市、年龄、肤色、BMI 估算晒太阳合成维生素 D 的推荐时长。">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <div class="brand">
+        <span class="sun-mark" aria-hidden="true"></span>
+        <div>
+          <h1>晒多久？</h1>
+          <p>用当天真实紫外线，估算晒太阳合成维生素 D 需要多久</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="tag">Open-Meteo 实时数据</span>
+        <span class="tag ghost">估算 · 非医疗建议</span>
+      </div>
+    </header>
+
+    <nav class="view-tabs" aria-label="视角切换">
+      <button type="button" data-view="single" class="active">单点查询</button>
+      <button type="button" data-view="map">全国地图</button>
+    </nav>
+
+    <div id="view-single">
+      <main class="grid">
+        <section class="panel form-panel" aria-labelledby="form-title">
+        <h2 id="form-title">查询条件</h2>
+        <form id="query-form" novalidate>
+          <div class="field">
+            <label for="city-input">地点</label>
+            <div class="input-row">
+              <input id="city-input" list="city-options" placeholder="输入城市名，如 北京 / 拉萨" autocomplete="off">
+              <button type="button" id="geo-btn" class="btn ghost">定位</button>
+            </div>
+            <datalist id="city-options"></datalist>
+            <div id="city-results" class="city-results" hidden></div>
+            <p class="hint">支持全国 3200+ 个省 / 市 / 县地名，输入即联想；未收录的地名会走在线搜索。</p>
+          </div>
+
+          <div class="field">
+            <label for="age-input">年龄</label>
+            <input id="age-input" type="number" min="1" max="120" value="30" inputmode="numeric">
+            <p class="hint" id="age-hint">22–40 岁为模型基准</p>
+          </div>
+
+          <div class="field">
+            <label for="skin-select">肤色（Fitzpatrick 分型）</label>
+            <select id="skin-select">
+              <option value="I">I 型 · 极白，易晒伤，从不晒黑</option>
+              <option value="II">II 型 · 白，易晒伤，慢慢晒黑</option>
+              <option value="III">III 型 · 中等偏白，晒后晒黑</option>
+              <option value="IV" selected>IV 型 · 中等偏深（东亚常见）</option>
+              <option value="V">V 型 · 棕色，很少晒伤</option>
+              <option value="VI">VI 型 · 深黑，从不晒伤</option>
+            </select>
+            <p class="hint" id="skin-hint">东亚常见 III–IV 型为模型基准</p>
+          </div>
+
+          <div class="field">
+            <span class="label">肥胖情况（BMI）</span>
+            <div class="segmented" id="bmi-group" role="group" aria-label="BMI 分类">
+              <button type="button" data-bmi="under">偏瘦</button>
+              <button type="button" data-bmi="normal" class="active">正常</button>
+              <button type="button" data-bmi="over">超重</button>
+              <button type="button" data-bmi="obese">肥胖</button>
+              <button type="button" data-bmi="severe">重度肥胖</button>
+            </div>
+            <p class="hint" id="bmi-hint">BMI 18.5–23.9 · 剂量倍数 ×1.0</p>
+          </div>
+
+          <div class="field">
+            <span class="label">目标剂量</span>
+            <div class="segmented" id="dose-group" role="group" aria-label="目标剂量">
+              <button type="button" data-dose="400" class="active">400 IU</button>
+              <button type="button" data-dose="600">600 IU</button>
+              <button type="button" data-dose="1000">1000 IU</button>
+            </div>
+            <p class="hint">剂量越高，所需时长按线性比例增加。</p>
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn primary">查询今日建议</button>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="result-title" aria-live="polite">
+        <div class="result-head">
+          <h2 id="result-title">查询结果</h2>
+          <span id="location-label" class="badge">尚未查询</span>
+        </div>
+        <div id="result-content">
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">☀</div>
+            <p>选择地点和个人参数，查询今日推荐晒太阳时长。</p>
+            <p class="muted">数据来自 Open-Meteo，不需要注册或 API Key。</p>
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+
+    <section id="view-map" class="panel map-panel" aria-labelledby="map-title" hidden>
+      <div class="map-head">
+        <div>
+          <h2 id="map-title">全国晒太阳合成 400 IU 等时长地图 · 今日</h2>
+          <p class="muted">固定基准口径：400 IU / 东亚 III–IV 型 / 青年 / 正常体重 / 10% 体表面积</p>
+        </div>
+        <div class="map-actions">
+          <span id="map-date" class="badge">—</span>
+          <button type="button" id="map-reload" class="btn ghost">加载地图</button>
+        </div>
+      </div>
+      <div id="map-progress" class="map-progress" hidden>
+        <div class="bar"><span id="map-progress-fill"></span></div>
+        <span id="map-progress-text">准备中…</span>
+      </div>
+      <div id="map-status" class="map-status">点击「加载地图」获取当天全国实时 UV 网格数据（约 5–15 秒）。</div>
+      <div class="map-canvas-wrap"><canvas id="map-canvas" width="900" height="558" aria-label="中国当日 UV 等时长地图"></canvas></div>
+      <div id="map-legend" class="map-legend"></div>
+      <p class="map-note">
+        地图按 UVI 分级着色，颜色对应基准口径下的合成时长；白底标签为城市基准时长。K 由文献锚点连续插值得到，不再有分段跳变。
+        数据为 Open-Meteo 当日预报（约 1° 网格 + IDW 插值），仅供科普参考，不构成医疗建议。
+      </p>
+    </section>
+
+    <section class="panel explain-panel" aria-labelledby="explain-title">
+      <h2 id="explain-title">关于这个工具</h2>
+      <div class="explain-grid">
+        <div class="explain-item">
+          <h3>数据从哪来</h3>
+          <p>紫外线与天气来自 <a href="https://open-meteo.com/">Open-Meteo</a> 当日预报。推荐时长只用<strong>实际 UV</strong>；晴空 UV 仅作参考，不参与计算。</p>
+        </div>
+        <div class="explain-item">
+          <h3>时长怎么算</h3>
+          <p>先由实际 UV 得到换算系数 K（按文献锚点连续插值），再按目标剂量、肤色、年龄和 BMI 调整。计算过程在结果里逐项展开。</p>
+        </div>
+        <div class="explain-item">
+          <h3>为什么和旧地图不同</h3>
+          <p>旧地图是冬至日加多年平均云量的"典型冬日"估算；这里按<strong>今天真实天气</strong>。今天更晴朗就更短，更阴霾就更长。</p>
+        </div>
+        <div class="explain-item">
+          <h3>精确性与局限</h3>
+          <p>系数均为估算量级，未考虑防晒、衣物遮挡、药物与疾病。结果仅供科普参考，<strong>不构成医疗建议</strong>；请按需检测血清 25(OH)D。</p>
+        </div>
+      </div>
+      <p class="explain-sources">
+        地名索引：<a href="https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov">AreaCity</a>（MIT） ·
+        方法：<a href="docs/MODEL.md">计算说明</a> ·
+        系数：<a href="docs/PARAMETER_PROPOSAL.md">参数提案</a> ·
+        源码：<a href="https://github.com/hesievan/vitd-sun-exposure-china">GitHub</a>
+      </p>
+    </section>
+
+    <footer class="site-footer">
+      <p>本项目为科普估算工具，结果不构成医疗建议。</p>
+      <p>原研究文献与计算说明保存在 <code>日照/</code> 目录；旧脚本、配图与中间产物未随仓库发布。</p>
+    </footer>
+  </div>
+
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

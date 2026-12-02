@@ -316,6 +316,51 @@ input:focus, select:focus {
 }
 
 .uv-bar.hot { background: var(--amber); border-bottom: 3px solid var(--amber-dark); }
+.uv-bar.below { background: #b8c2cc; }
+
+.threshold-line {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  border-top: 2px dashed var(--rose);
+  pointer-events: none;
+}
+
+.threshold-line span {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  font-size: 10px;
+  color: var(--rose);
+  background: rgba(255,255,255,0.9);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.uv-strip { position: relative; padding-top: 22px; }
+
+/* 无 UV 达标时，说明文字不再与阈值线标签重叠 */
+.strip-head { align-items: flex-start; }
+.strip-head span:last-child { text-align: right; max-width: 55%; }
+
+.threshold-number { font-size: 40px !important; color: var(--rose); line-height: 1.15; }
+.threshold-guardrail { background: var(--rose-soft); border-color: var(--rose); border-left-color: var(--rose); color: #8b2438; }
+.threshold-guardrail strong { color: #8b2438; }
+
+.notice {
+  margin-top: 12px;
+  padding: 12px 15px;
+  border-radius: 11px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--teal);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notice strong { display: block; margin-bottom: 3px; color: var(--ink); font-size: 13px; }
 
 .strip-axis {
   display: flex;
@@ -530,6 +575,9 @@ input:focus, select:focus {
   background: var(--surface);
 }
 .legend-item .swatch { height: 14px; }
+.legend-item.hatched .swatch {
+  background-image: repeating-linear-gradient(135deg, rgba(50,50,50,0.45) 0 3px, transparent 3px 8px);
+}
 .legend-item .label { font-weight: 700; margin-top: 3px; }
 .legend-item .minutes { color: var(--amber-dark); font-weight: 700; }
 .legend-item .uvi { color: var(--muted); font-size: 10px; padding-bottom: 4px; }
@@ -556,3 +604,7 @@ input:focus, select:focus {
   .map-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .explain-grid { grid-template-columns: 1fr; }
 }
+
+.threshold-window { background: var(--soft); border-color: var(--line); }
+.threshold-window .kicker, .threshold-window .sub { color: var(--muted); }
+.threshold-window strong { color: var(--muted); font-size: 18px; }

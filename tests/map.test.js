@@ -21,8 +21,12 @@ test('UV 分级配色覆盖所有阈值', () => {
   assert.deepEqual(colorForUvi(3.5), [121, 169, 139]);
   assert.deepEqual(colorForUvi(2.6), [143, 184, 212]);
   assert.deepEqual(colorForUvi(2.0), [91, 131, 179]);
-  assert.deepEqual(colorForUvi(1.2), [47, 75, 115]);
+  assert.deepEqual(colorForUvi(1.99), [150, 150, 150]);
+  assert.deepEqual(colorForUvi(0), [150, 150, 150]);
   assert.equal(LEGEND.length, 7);
+  const last = LEGEND[LEGEND.length - 1];
+  assert.equal(last.label, '无法合成');
+  assert.equal(last.hatched, true);
 });
 
 test('网格与边界数据规模合理', () => {

@@ -7,9 +7,11 @@ import {
   peakUvi,
   bestWindow,
   combineHourlyUvi,
+  synthesizingHours,
   formatMinutes,
   ageBand,
   SKIN_FACTORS,
+  VITD_UVI_THRESHOLD,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,7 +75,10 @@ function uviLevel(uvi) {
 
 function updateHints() {
   const band = ageBand(Number(ageInput.value));
-  $('age-hint').textContent = `${band.label} · 皮肤合成系数 ×${band.factor.toFixed(1)}`;
+  const minor = Number(ageInput.value) < 18;
+  $('age-hint').textContent = minor
+    ? `${band.label} · 皮肤合成系数 ×${band.factor.toFixed(2)} · 模型未针对未成年人校准`
+    : `${band.label} · 皮肤合成系数 ×${band.factor.toFixed(2)}${band.factor > 1.3 ? '（保守上限）' : ''}`;
   const skin = skinSelect.value;
   $('skin-hint').textContent = `${skin} 型 · 时长系数 ×${SKIN_FACTORS[skin].toFixed(2)}`;
   $('bmi-hint').textContent = BMI_HINTS[activeBmi];
@@ -126,7 +131,7 @@ function geocodeChoices(results) {
 }
 
 async function runQuery(location) {
-  showLoading('正在获取实时 UV 与天气…');
+  showLoading('正在获取当日 UV 预报与天气…');
   if (activeRequest) activeRequest.abort();
   activeRequest = new AbortController();
   try {
@@ -144,6 +149,7 @@ function renderResult(location, data) {
   const combined = combineHourlyUvi(hourly);
   const peak = peakUvi(hourly);
   const window = bestWindow(hourly);
+  const synthHours = synthesizingHours(hourly);
   const age = Math.min(120, Math.max(1, Number(ageInput.value) || 30));
   const skinType = skinSelect.value;
   const result = recommend({
@@ -175,40 +181,108 @@ function renderResult(location, data) {
   const dateText = (daily.time?.[0] ?? hourly.time?.[0] ?? '').slice(0, 10) || '今日';
   const band = ageBand(age);
 
-  if (!result.valid) {
-    resultContent.innerHTML = `
-      <div class="result-summary">
-        <div class="big-number" style="font-size:44px">当前无有效日照</div>
-      </div>
-      <p class="muted">${escapeHtml(dateText)} · ${escapeHtml(location.name)}：今日 UV 为 0，通常出现在夜间或极夜地区，无法靠日晒合成维生素 D。</p>
-      <div class="disclaimer">结果为估算量级，仅供参考，不构成医疗建议。</div>`;
-    return;
-  }
-
   const scale = Math.max(1, peak.value);
   const bars = combined.map((value, i) => {
     const height = Math.round(Math.min(100, (value / scale) * 100));
     const hot = window && i >= window.startIndex && i <= window.endIndex ? ' hot' : '';
+    const below = value > 0 && value < VITD_UVI_THRESHOLD ? ' below' : '';
     const actual = Number.isFinite(hourly.uv_index?.[i]) ? hourly.uv_index[i].toFixed(1) : '—';
     const clear = Number.isFinite(hourly.uv_index_clear_sky?.[i])
       ? hourly.uv_index_clear_sky[i].toFixed(1)
       : '—';
     const time = String(hourly.time?.[i] ?? '').slice(11, 16);
-    return `<div class="uv-bar${hot}" style="--h:${height}%" title="${time}　实际 ${actual} / 晴空 ${clear}"></div>`;
+    const state = value >= VITD_UVI_THRESHOLD ? '可合成' : (value > 0 ? '低于阈值' : '无 UV');
+    return `<div class="uv-bar${hot}${below}" style="--h:${height}%" title="${time}　实际 ${actual} / 晴空 ${clear}　${state}"></div>`;
   }).join('');
+
+  // 阈值线在条形图中的高度百分比
+  const thresholdLinePct = Math.min(100, (VITD_UVI_THRESHOLD / scale) * 100);
+  const stripHtml = `
+    <div class="uv-strip-wrap">
+      <div class="strip-head"><span>逐小时预报 UV（晴空值仅作参考）</span><span>橙色为最佳时段，灰色为低于阈值</span></div>
+      <div class="uv-strip">
+        <div class="threshold-line" style="bottom:${thresholdLinePct}%">
+          <span style="${thresholdLinePct > 80 ? 'top:4px;left:0' : 'bottom:4px;left:0'}">UVI ${VITD_UVI_THRESHOLD.toFixed(1)} 合成阈值</span>
+        </div>
+        ${bars}
+      </div>
+      <div class="strip-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
+    </div>`;
+
+  const factsHtml = `
+    <div class="fact-grid">
+      <div class="fact"><span class="k">当前 UV（预报）</span><span class="v">${currentUv}</span></div>
+      <div class="fact"><span class="k">当前晴空 UV（参考）</span><span class="v">${currentClear}</span></div>
+      <div class="fact"><span class="k">晴空峰值（参考）</span><span class="v">${clearPeak.toFixed(1)}</span></div>
+      <div class="fact"><span class="k">云量</span><span class="v">${cloud}</span></div>
+      <div class="fact"><span class="k">气温</span><span class="v">${temp}</span></div>
+      <div class="fact"><span class="k">天气</span><span class="v">${weather}</span></div>
+    </div>`;
 
   const windowHtml = window
     ? `<div class="window-card">
          <span class="kicker">今日最佳晒太阳时段</span>
          <strong>${escapeHtml(window.start)} – ${escapeHtml(window.end)}</strong>
-         <span class="sub">UV 峰值出现在 ${escapeHtml(window.peak)}</span>
+         <span class="sub">UV 峰值出现在 ${escapeHtml(window.peak)} · 按「峰值 50% 且不低于阈值」划定，为启发式规则</span>
        </div>`
-    : `<div class="window-card"><span class="kicker">今日最佳晒太阳时段</span><strong>今日无有效日照时段</strong></div>`;
+    : '';
 
+  const synthHoursText = synthHours.length
+    ? `今日共 ${synthHours.length} 小时 UV 达到合成阈值`
+    : '今日没有任何小时达到合成阈值';
+
+  // ---- 无法合成状态 ----
+  if (!result.valid) {
+    const reason = peak.value <= 0
+      ? '今日预报 UV 为 0（极夜或数据缺失）。'
+      : `今日预报 UV 峰值仅 ${peak.value.toFixed(1)}，低于皮肤合成维生素 D 的阈值 UVI ${VITD_UVI_THRESHOLD.toFixed(1)}。低于该阈值时 UVB 被大气吸收，无论晒多久都几乎无法合成。`;
+    const noWindowHtml = `<div class="window-card threshold-window">
+         <span class="kicker">今日最佳晒太阳时段</span>
+         <strong>无可用时段</strong>
+         <span class="sub">今日没有任何小时达到合成阈值</span>
+       </div>`;
+    resultContent.innerHTML = `
+      <div class="result-summary">
+        <div class="big-number threshold-number">今日无法有效合成</div>
+      </div>
+      <p class="muted">${escapeHtml(dateText)} · ${escapeHtml(location.name)}：${reason}</p>
+      ${noWindowHtml}
+      ${stripHtml}
+      ${factsHtml}
+      <div class="guardrail threshold-guardrail">
+        <strong>建议口服补充维生素 D</strong>
+        日晒不是可行的合成途径。请咨询医生或检测血清 25(OH)D 后按需补充。
+      </div>
+      <div class="disclaimer">UV 为当日预报值，仅供参考，不构成医疗建议。</div>`;
+    return;
+  }
+
+  // ---- 可合成状态 ----
   const guardrailHtml = result.guardrail
     ? `<div class="guardrail">
          <strong>单次日晒难以达到该目标</strong>
-         按公式计算约为 ${formatMinutes(result.minutes)} 分钟，已超过 90 分钟且线性外推会明显高估实际合成量。建议口服补充剂并检测血清 25(OH)D；下方分钟数仅作量级参考。
+         按公式估算约 ${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)} 分钟，已超过 90 分钟，且线性外推会明显高估实际合成量。建议口服补充剂并检测血清 25(OH)D；该数字仅作量级参考。
+       </div>`
+    : '';
+
+  const stackingHtml = result.stackingExceeded
+    ? `<div class="notice">
+         <strong>参数组合已超出模型的实证范围</strong>
+         肤色 × 年龄 × 体型的总倍数为 ${result.stacking.toFixed(1)}×。没有任何研究测量过这些因子的乘积效应，连乘是建模假设而非实证结论。对于该组合，建议直接检测血清 25(OH)D，而非依赖日晒估算。
+       </div>`
+    : '';
+
+  const minorHtml = result.minor
+    ? `<div class="notice">
+         <strong>未成年人提示</strong>
+         本模型未针对儿童与青少年校准，其暴露面积、行为与合成效率与成人差异较大。请咨询儿科医生，婴幼儿通常建议直接补充维生素 D。
+       </div>`
+    : '';
+
+  const ageNoteHtml = result.conservativeAge
+    ? `<div class="notice">
+         <strong>年龄系数采用保守上限</strong>
+         65 岁以上取 ×4.0（教科书口径）。活体自然日光研究（Chalcraft 2020）报告约 ×2.0，另有 2024 年研究未发现显著差异。此处取保守值，使建议偏长而非偏短。
        </div>`
     : '';
 
@@ -218,34 +292,28 @@ function renderResult(location, data) {
 
   resultContent.innerHTML = `
     <div class="result-summary">
-      <div class="big-number">${formatMinutes(result.minutes)}<span>分钟</span></div>
-      <p class="summary-caption">${escapeHtml(dateText)} · 正午峰值 UV ${peak.value.toFixed(1)}（${uviLevel(peak.value)}）</p>
+      <div class="big-number">约 ${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)}<span>分钟</span></div>
+      <p class="summary-caption">${escapeHtml(dateText)} · 预报峰值 UV ${peak.value.toFixed(1)}（${uviLevel(peak.value)}）· ${synthHoursText}</p>
     </div>
     ${windowHtml}
-    <div class="uv-strip-wrap">
-      <div class="strip-head"><span>逐小时实际 UV（晴空值仅作参考）</span><span>橙色为最佳时段</span></div>
-      <div class="uv-strip">${bars}</div>
-      <div class="strip-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
-    </div>
-    <div class="fact-grid">
-      <div class="fact"><span class="k">当前 UV</span><span class="v">${currentUv}</span></div>
-      <div class="fact"><span class="k">当前晴空 UV（参考）</span><span class="v">${currentClear}</span></div>
-      <div class="fact"><span class="k">晴空峰值（参考）</span><span class="v">${clearPeak.toFixed(1)}</span></div>
-      <div class="fact"><span class="k">云量</span><span class="v">${cloud}</span></div>
-      <div class="fact"><span class="k">气温</span><span class="v">${temp}</span></div>
-      <div class="fact"><span class="k">天气</span><span class="v">${weather}</span></div>
-    </div>
+    ${stripHtml}
+    ${factsHtml}
     <div class="breakdown">
       <h3>这个数字怎么来的</h3>
       <div class="breakdown-row"><span>基准时长（400 IU / III–IV 型 / 青年 / 正常体重）</span><span>${formatMinutes(result.baselineMinutes)} min</span></div>
       <div class="breakdown-row"><span>目标剂量</span><span>${doseText}</span></div>
       <div class="breakdown-row"><span>肤色</span><span>${skinType} 型 ×${result.skinFactor.toFixed(2)}</span></div>
-      <div class="breakdown-row"><span>年龄</span><span>${band.label} ×${result.ageFactor.toFixed(1)}</span></div>
-      <div class="breakdown-row total"><span>推荐时长</span><span>${formatMinutes(result.minutes)} min</span></div>
+      <div class="breakdown-row"><span>年龄</span><span>${band.label} ×${result.ageFactor.toFixed(2)}</span></div>
+      <div class="breakdown-row"><span>不确定度上界（UVI ${peak.value.toFixed(1)} 段）</span><span>×${result.uncertainty.toFixed(1)}</span></div>
+      <div class="breakdown-row total"><span>估算区间</span><span>${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)} min</span></div>
     </div>
     ${guardrailHtml}
+    ${stackingHtml}
+    ${minorHtml}
+    ${ageNoteHtml}
     <div class="disclaimer">
-      推荐时长只依据当天实际预报 UV，晴空值仅作参考、不参与计算。结果为估算量级，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒、衣物遮挡、疾病与用药。
+      推荐时长只依据当日实际预报 UV，晴空值仅作参考、不参与计算。UV 为逐小时预报值（前一小时平均），云量变化可使实际值偏差 50% 以上。
+      结果为估算区间，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒、衣物遮挡、疾病与用药。
       若存在维生素 D 缺乏风险，请咨询医生并检测血清 25(OH)D。数据：Open-Meteo；方法：<a href="docs/MODEL.md">计算说明</a>。
     </div>`;
 }
@@ -388,7 +456,7 @@ let mapRequest = null;
 
 function renderLegend() {
   $('map-legend').innerHTML = LEGEND.map((item) => `
-    <div class="legend-item">
+    <div class="legend-item${item.hatched ? ' hatched' : ''}">
       <div class="swatch" style="background:${item.color}"></div>
       <div class="label">${item.label}</div>
       <div class="minutes">${item.minutes}</div>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>晒多久？｜中国实时维生素 D 日晒时长查询</title>
-  <meta name="description" content="基于 Open-Meteo 实时紫外线数据与文献校准模型，按城市、年龄、肤色、BMI 估算晒太阳合成维生素 D 的推荐时长。">
+  <title>晒多久？｜按今日预报 UV 估算维生素 D 日晒时长</title>
+  <meta name="description" content="基于 Open-Meteo 当日紫外线预报与文献校准模型，按城市、年龄、肤色、BMI 估算晒太阳合成维生素 D 的推荐时长区间。">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -14,11 +14,11 @@
         <span class="sun-mark" aria-hidden="true"></span>
         <div>
           <h1>晒多久？</h1>
-          <p>用当天真实紫外线，估算晒太阳合成维生素 D 需要多久</p>
+          <p>用今日紫外线预报，估算晒太阳合成维生素 D 需要多久</p>
         </div>
       </div>
       <div class="header-meta">
-        <span class="tag">Open-Meteo 实时数据</span>
+        <span class="tag">Open-Meteo 当日预报</span>
         <span class="tag ghost">估算 · 非医疗建议</span>
       </div>
     </header>
@@ -97,7 +97,7 @@
         <div id="result-content">
           <div class="empty-state">
             <div class="empty-icon" aria-hidden="true">☀</div>
-            <p>选择地点和个人参数，查询今日推荐晒太阳时长。</p>
+            <p>选择地点和个人参数，查询今日推荐晒太阳时长区间。</p>
             <p class="muted">数据来自 Open-Meteo，不需要注册或 API Key。</p>
           </div>
         </div>
@@ -120,11 +120,11 @@
         <div class="bar"><span id="map-progress-fill"></span></div>
         <span id="map-progress-text">准备中…</span>
       </div>
-      <div id="map-status" class="map-status">点击「加载地图」获取当天全国实时 UV 网格数据（约 5–15 秒）。</div>
+      <div id="map-status" class="map-status">点击「加载地图」获取全国当日 UV 预报网格（约 5–15 秒）。</div>
       <div class="map-canvas-wrap"><canvas id="map-canvas" width="900" height="558" aria-label="中国当日 UV 等时长地图"></canvas></div>
       <div id="map-legend" class="map-legend"></div>
       <p class="map-note">
-        地图按 UVI 分级着色，颜色对应基准口径下的合成时长；白底标签为城市基准时长。K 由文献锚点连续插值得到，不再有分段跳变。
+        地图按当日预报 UV 分级着色，颜色对应基准口径下的合成时长区间；白底标签为城市基准时长，<strong>✕</strong> 表示该城市今日 UV 低于合成阈值。灰色斜纹区为「无法合成」。
         数据为 Open-Meteo 当日预报（约 1° 网格 + IDW 插值），仅供科普参考，不构成医疗建议。
       </p>
     </section>
@@ -134,19 +134,19 @@
       <div class="explain-grid">
         <div class="explain-item">
           <h3>数据从哪来</h3>
-          <p>紫外线与天气来自 <a href="https://open-meteo.com/">Open-Meteo</a> 当日预报。推荐时长只用<strong>实际 UV</strong>；晴空 UV 仅作参考，不参与计算。</p>
+          <p>紫外线与天气来自 <a href="https://open-meteo.com/">Open-Meteo</a> <strong>当日预报</strong>（逐小时，前一小时平均），不是实测值。推荐时长只用预报 UV；晴空 UV 仅作参考，不参与计算。</p>
         </div>
         <div class="explain-item">
           <h3>时长怎么算</h3>
-          <p>先由实际 UV 得到换算系数 K（按文献锚点连续插值），再按目标剂量、肤色、年龄和 BMI 调整。计算过程在结果里逐项展开。</p>
+          <p>UV 低于 <strong>2.0</strong> 时皮肤无法有效合成，工具会直接提示补充剂而非给出时长。达到阈值时，先由 UV 得到换算系数 K（文献锚点连续插值），再按剂量、肤色、年龄和 BMI 调整，输出一个<strong>估算区间</strong>。</p>
         </div>
         <div class="explain-item">
           <h3>为什么和旧地图不同</h3>
-          <p>旧地图是冬至日加多年平均云量的"典型冬日"估算；这里按<strong>今天真实天气</strong>。今天更晴朗就更短，更阴霾就更长。</p>
+          <p>旧地图是冬至日加多年平均云量的"典型冬日"估算；这里按<strong>今日预报</strong>。预报更晴朗就更短，更阴霾就更长，两者不应直接对比。</p>
         </div>
         <div class="explain-item">
           <h3>精确性与局限</h3>
-          <p>系数均为估算量级，未考虑防晒、衣物遮挡、药物与疾病。结果仅供科普参考，<strong>不构成医疗建议</strong>；请按需检测血清 25(OH)D。</p>
+          <p>系数均为经验校准值，区间下界为模型值、上界按 UV 段取 1.3–1.8 倍。未考虑防晒、衣物遮挡、药物与疾病；多因子连乘是建模假设。结果<strong>不构成医疗建议</strong>，请按需检测血清 25(OH)D。</p>
         </div>
       </div>
       <p class="explain-sources">

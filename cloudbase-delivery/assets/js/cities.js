@@ -1,0 +1,57 @@
+/** 常用城市预置坐标；搜索框支持直接输入任意地名走 Geocoding API。 */
+export const CITIES = [
+  { name: '北京', province: '北京', lat: 39.9075, lon: 116.3972 },
+  { name: '上海', province: '上海', lat: 31.2304, lon: 121.4737 },
+  { name: '广州', province: '广东', lat: 23.1291, lon: 113.2644 },
+  { name: '深圳', province: '广东', lat: 22.5431, lon: 114.0579 },
+  { name: '成都', province: '四川', lat: 30.5728, lon: 104.0668 },
+  { name: '重庆', province: '重庆', lat: 29.5630, lon: 106.5516 },
+  { name: '武汉', province: '湖北', lat: 30.5928, lon: 114.3055 },
+  { name: '西安', province: '陕西', lat: 34.3416, lon: 108.9398 },
+  { name: '杭州', province: '浙江', lat: 30.2741, lon: 120.1551 },
+  { name: '南京', province: '江苏', lat: 32.0603, lon: 118.7969 },
+  { name: '天津', province: '天津', lat: 39.3434, lon: 117.3616 },
+  { name: '沈阳', province: '辽宁', lat: 41.8057, lon: 123.4315 },
+  { name: '哈尔滨', province: '黑龙江', lat: 45.8038, lon: 126.5349 },
+  { name: '长春', province: '吉林', lat: 43.8171, lon: 125.3235 },
+  { name: '济南', province: '山东', lat: 36.6512, lon: 117.1201 },
+  { name: '郑州', province: '河南', lat: 34.7466, lon: 113.6254 },
+  { name: '太原', province: '山西', lat: 37.8706, lon: 112.5489 },
+  { name: '石家庄', province: '河北', lat: 38.0428, lon: 114.5149 },
+  { name: '呼和浩特', province: '内蒙古', lat: 40.8426, lon: 111.7492 },
+  { name: '乌鲁木齐', province: '新疆', lat: 43.8256, lon: 87.6168 },
+  { name: '兰州', province: '甘肃', lat: 36.0611, lon: 103.8343 },
+  { name: '西宁', province: '青海', lat: 36.6171, lon: 101.7782 },
+  { name: '银川', province: '宁夏', lat: 38.4872, lon: 106.2309 },
+  { name: '拉萨', province: '西藏', lat: 29.6520, lon: 91.1721 },
+  { name: '昆明', province: '云南', lat: 25.0389, lon: 102.7183 },
+  { name: '贵阳', province: '贵州', lat: 26.6470, lon: 106.6302 },
+  { name: '南宁', province: '广西', lat: 22.8170, lon: 108.3665 },
+  { name: '海口', province: '海南', lat: 20.0440, lon: 110.1999 },
+  { name: '三亚', province: '海南', lat: 18.2528, lon: 109.5119 },
+  { name: '福州', province: '福建', lat: 26.0745, lon: 119.2965 },
+  { name: '厦门', province: '福建', lat: 24.4798, lon: 118.0894 },
+  { name: '南昌', province: '江西', lat: 28.6820, lon: 115.8579 },
+  { name: '长沙', province: '湖南', lat: 28.2282, lon: 112.9388 },
+  { name: '合肥', province: '安徽', lat: 31.8206, lon: 117.2272 },
+  { name: '青岛', province: '山东', lat: 36.0671, lon: 120.3826 },
+  { name: '大连', province: '辽宁', lat: 38.9140, lon: 121.6147 },
+  { name: '宁波', province: '浙江', lat: 29.8683, lon: 121.5440 },
+  { name: '苏州', province: '江苏', lat: 31.2989, lon: 120.5853 },
+  { name: '无锡', province: '江苏', lat: 31.4912, lon: 120.3119 },
+  { name: '温州', province: '浙江', lat: 27.9944, lon: 120.6994 },
+  { name: '洛阳', province: '河南', lat: 34.6197, lon: 112.4540 },
+  { name: '喀什', province: '新疆', lat: 39.4704, lon: 75.9898 },
+  { name: '大理', province: '云南', lat: 25.6065, lon: 100.2676 },
+  { name: '丽江', province: '云南', lat: 26.8721, lon: 100.2326 },
+  { name: '台北', province: '台湾', lat: 25.0330, lon: 121.5654 },
+  { name: '香港', province: '香港', lat: 22.3193, lon: 114.1694 },
+  { name: '澳门', province: '澳门', lat: 22.1987, lon: 113.5439 },
+];
+
+export function findPreset(name) {
+  const trimmed = String(name ?? '').trim();
+  if (!trimmed) return null;
+  return CITIES.find((city) => city.name === trimmed || trimmed.startsWith(`${city.name}市`))
+    ?? null;
+}
