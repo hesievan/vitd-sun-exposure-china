@@ -117,6 +117,26 @@ function buildRaster(prepared, cols = 150, rows = 190) {
   return { cols, rows, data, below, x0, y0, dx, dy };
 }
 
+/**
+ * 无 UV 数据时用网格点范围计算投影。
+ * 注意不能用国界范围：国界数据含南海岛屿（低至北纬 3.4°），
+ * 会把主图纵向拉伸、并把岛屿画成游离线段。南海由右下角插图负责。
+ */
+function pointsBounds(points) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  points.forEach(([lat, lon]) => {
+    const [x, y] = project(lon, lat);
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  });
+  return { minX, maxX, minY, maxY };
+}
+
 function makeTransform(bounds, width, height) {
   const pad = 18;
   const spanX = bounds.maxX - bounds.minX;
@@ -280,27 +300,38 @@ export function renderMap(canvas, points, values) {
   ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(0, 0, width, height);
 
-  const prepared = prepare(points, values);
-  const { toCanvas } = makeTransform(prepared.bounds, width, height);
-  const raster = buildRaster(prepared);
+  const prepared = values ? prepare(points, values) : null;
+  const bounds = prepared ? prepared.bounds : pointsBounds(points);
+  const { toCanvas } = makeTransform(bounds, width, height);
 
-  ctx.save();
-  tracePath(ctx, MAP_BOUNDARY, toCanvas);
-  ctx.clip();
-  const offscreen = document.createElement('canvas');
-  offscreen.width = raster.cols;
-  offscreen.height = raster.rows;
-  offscreen.getContext('2d').putImageData(new ImageData(raster.data, raster.cols, raster.rows), 0, 0);
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(offscreen, 0, 0, width, height);
-  // 在「无法合成」区叠加斜纹，避免与「极难」区混淆
-  ctx.globalCompositeOperation = 'source-atop';
-  const hatchCanvas = buildHatchCanvas(raster);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(hatchCanvas, 0, 0, width, height);
-  ctx.imageSmoothingEnabled = true;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.restore();
+  if (prepared) {
+    const raster = buildRaster(prepared);
+    ctx.save();
+    tracePath(ctx, MAP_BOUNDARY, toCanvas);
+    ctx.clip();
+    const offscreen = document.createElement('canvas');
+    offscreen.width = raster.cols;
+    offscreen.height = raster.rows;
+    offscreen.getContext('2d').putImageData(new ImageData(raster.data, raster.cols, raster.rows), 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(offscreen, 0, 0, width, height);
+    // 在「无法合成」区叠加斜纹，避免与「极难」区混淆
+    ctx.globalCompositeOperation = 'source-atop';
+    const hatchCanvas = buildHatchCanvas(raster);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(hatchCanvas, 0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+  } else {
+    // 数据不可用：画中性色骨架，保证地图、南海插图与城市点始终可见
+    tracePath(ctx, MAP_BOUNDARY, toCanvas);
+    ctx.fillStyle = '#e3ebf3';
+    ctx.fill();
+    ctx.strokeStyle = '#9fb0c0';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 
   ctx.strokeStyle = 'rgba(255,255,255,0.55)';
   ctx.lineWidth = 0.7;
@@ -314,7 +345,9 @@ export function renderMap(canvas, points, values) {
   const insetRect = drawSouthSeaInset(ctx, width, height);
 
   return {
+    dataAvailable: Boolean(prepared),
     uviAt(lon, lat) {
+      if (!prepared) return Number.NaN;
       const [x, y] = project(lon, lat);
       return idw(prepared, x, y);
     },
@@ -350,7 +383,9 @@ export function drawCityLabels(ctx, cities, helper) {
     const uvi = helper.uviAt(city.lon, city.lat);
     const k = kForUvi(uvi);
     const minutes = isAboveThreshold(uvi) && k !== null ? Math.round(k / uvi) : null;
-    const text = minutes === null ? `${city.name} ✕` : `${city.name} ${minutes}′`;
+    const text = !helper.dataAvailable
+      ? city.name
+      : minutes === null ? `${city.name} ✕` : `${city.name} ${minutes}′`;
     const [cx, cy] = helper.toCanvas(project(city.lon, city.lat));
     if (cx < 6 || cx > width - 6 || cy < 6 || cy > height - 6) return;
 
@@ -398,7 +433,9 @@ export function drawCityLabels(ctx, cities, helper) {
       ctx.stroke();
     }
 
-    ctx.fillStyle = minutes === null ? 'rgba(255,240,242,0.94)' : 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = !helper.dataAvailable
+      ? 'rgba(255,255,255,0.9)'
+      : minutes === null ? 'rgba(255,240,242,0.94)' : 'rgba(255,255,255,0.9)';
     ctx.strokeStyle = 'rgba(27,43,58,0.35)';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
@@ -406,7 +443,9 @@ export function drawCityLabels(ctx, cities, helper) {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = minutes === null ? '#8b2438' : '#1b2b3a';
+    ctx.fillStyle = !helper.dataAvailable
+      ? '#5d6b7a'
+      : minutes === null ? '#8b2438' : '#1b2b3a';
     ctx.fillText(text, chosen.lx, chosen.ly);
   });
 }

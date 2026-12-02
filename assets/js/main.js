@@ -585,7 +585,14 @@ async function loadMap(force = false) {
     }
     mapProgress.hidden = true;
     mapStatus.hidden = false;
-    mapStatus.textContent = `加载失败：${error.message}。单点查询仍可使用；成功加载一次地图后会缓存当天数据。`;
+    mapStatus.textContent = `加载失败：${error.message}。下方仅显示地图框架，UV 数据暂不可用；单点查询不受影响。`;
+    // 即使无数据，也渲染地图框架，保证南海诸岛插图与城市标注可见
+    const helper = renderMap(mapCanvas, MAP_GRID, null);
+    const ctx = mapCanvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cities = CITY_LABELS.map((name) => CITIES.find((city) => city.name === name)).filter(Boolean);
+    drawCityLabels(ctx, cities, helper);
   } finally {
     $('map-reload').disabled = false;
   }
