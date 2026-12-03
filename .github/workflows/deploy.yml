@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -44,6 +44,18 @@ jobs:
         if: github.event_name != 'push'
         continue-on-error: true
         run: node scripts/fetch-map-data.mjs
+      - name: Commit map data
+        # 预计算成功才提交回仓库，保证后续 push 部署也带着最新数据
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f data/uv-map.json ]; then
+            git add data/uv-map.json
+            git diff --staged --quiet || git commit -m "data: refresh map UV snapshot" || true
+            git push || true
+          fi
       - name: Prepare site
         run: |
           mkdir -p _site

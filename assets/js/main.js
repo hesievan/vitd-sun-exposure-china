@@ -558,10 +558,11 @@ async function loadStaticMap(signal) {
   const res = await fetch(STATIC_MAP_URL, { signal, cache: 'no-store' });
   if (!res.ok) throw new Error(`静态数据 HTTP ${res.status}`);
   const data = await res.json();
-  if (!Array.isArray(data.values) || data.values.length !== MAP_GRID.length) {
-    throw new Error('静态数据不完整');
-  }
-  return data;
+  if (!Array.isArray(data.values)) throw new Error('静态数据不完整');
+  const coarse = data.coarse === true || data.values.length === COARSE_POINTS.length;
+  const points = coarse ? COARSE_POINTS : MAP_GRID;
+  if (data.values.length !== points.length) throw new Error('静态数据长度不符');
+  return { ...data, coarse, points };
 }
 
 function isFresh(date) {
@@ -603,11 +604,12 @@ async function loadMap(force = false) {
     const staticData = await loadStaticMap(mapRequest.signal);
     if (isFresh(staticData.date)) {
       mapProgressFill.style.width = '100%';
-      writeMapCache(staticData.date, staticData.values, false);
+      writeMapCache(staticData.date, staticData.values, staticData.coarse);
       applyMapValues(
         staticData.values,
         staticData.date,
-        `已加载 ${staticData.values.length} 个网格点 · 使用每日预计算数据（每小时更新一次）。`,
+        `已加载 ${staticData.values.length} 个网格点 · 使用预计算数据（每 3 小时更新）。`,
+        staticData.points,
       );
       return;
     }
