@@ -3,6 +3,10 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # 每 3 小时预计算一次地图数据（UTC）。964 点 × 8 次/天 ≈ 7.7k 次调用，
+    # 低于 Open-Meteo 免费额度（5k/小时、10k/天）。
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -35,12 +39,18 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Precompute map data
+        # 只在定时/手动触发时预计算；普通 push 复用仓库里已有的 data/uv-map.json
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: node scripts/fetch-map-data.mjs
       - name: Prepare site
         run: |
           mkdir -p _site
           cp index.html _site/
           cp -r assets _site/
           cp -r docs _site/
+          if [ -d data ]; then cp -r data _site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

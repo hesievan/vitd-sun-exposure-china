@@ -484,6 +484,7 @@ const mapProgressFill = $('map-progress-fill');
 const mapProgressText = $('map-progress-text');
 const mapDate = $('map-date');
 let mapValues = null;
+let mapPoints = MAP_GRID;
 let mapRequest = null;
 
 function renderLegend() {
@@ -498,7 +499,7 @@ function renderLegend() {
 
 function paintMap() {
   if (!mapValues) return;
-  const helper = renderMap(mapCanvas, MAP_GRID, mapValues);
+  const helper = renderMap(mapCanvas, mapPoints, mapValues);
   const ctx = mapCanvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -507,6 +508,9 @@ function paintMap() {
 }
 
 const MAP_CACHE_PREFIX = 'vitd-map-v1-';
+const STATIC_MAP_URL = 'data/uv-map.json';
+/** 兜底用的稀疏网格：每 4 个点取 1 个，约 241 点，个人额度下可加载约 20 次/小时。 */
+const COARSE_POINTS = MAP_GRID.filter((_, i) => i % 4 === 0);
 
 function localDateKey() {
   const d = new Date();
@@ -518,24 +522,30 @@ function readMapCache(allowStale = false) {
     const raw = localStorage.getItem(MAP_CACHE_PREFIX + localDateKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.values) || parsed.values.length !== MAP_GRID.length) return null;
+    if (!Array.isArray(parsed.values)) return null;
     if (!allowStale && parsed.date && parsed.date !== localDateKey()) return null;
-    return parsed;
+    const points = parsed.coarse ? COARSE_POINTS : MAP_GRID;
+    if (parsed.values.length !== points.length) return null;
+    return { ...parsed, points };
   } catch {
     return null;
   }
 }
 
-function writeMapCache(date, values) {
+function writeMapCache(date, values, coarse) {
   try {
-    localStorage.setItem(MAP_CACHE_PREFIX + localDateKey(), JSON.stringify({ date, values }));
+    localStorage.setItem(
+      MAP_CACHE_PREFIX + localDateKey(),
+      JSON.stringify({ date, values, coarse }),
+    );
   } catch {
     // 隐私模式或配额不足时静默失败
   }
 }
 
-function applyMapValues(values, date, note) {
+function applyMapValues(values, date, note, points = MAP_GRID) {
   mapValues = values;
+  mapPoints = points;
   mapDate.textContent = date || '今日';
   mapProgress.hidden = true;
   mapStatus.hidden = false;
@@ -543,13 +553,38 @@ function applyMapValues(values, date, note) {
   paintMap();
 }
 
-/** force=true 时跳过缓存强制联网刷新。 */
+/** CI 预计算好的静态数据：浏览器读它不消耗任何 Open-Meteo 额度。 */
+async function loadStaticMap(signal) {
+  const res = await fetch(STATIC_MAP_URL, { signal, cache: 'no-store' });
+  if (!res.ok) throw new Error(`静态数据 HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data.values) || data.values.length !== MAP_GRID.length) {
+    throw new Error('静态数据不完整');
+  }
+  return data;
+}
+
+function isFresh(date) {
+  if (!date) return false;
+  const now = new Date();
+  const today = localDateKey();
+  if (date === today) return true;
+  // 允许跨天 1 天内，避免零点刚过就没有图
+  const diff = (Date.now() - new Date(`${date}T00:00:00`).getTime()) / 86400000;
+  return diff >= 0 && diff < 2;
+}
+
+/** force=true 时跳过本地缓存强制刷新。 */
 async function loadMap(force = false) {
-  // 先用当日缓存秒开，避免重复消耗 API 额度
   if (!force) {
     const cached = readMapCache();
     if (cached) {
-      applyMapValues(cached.values, cached.date, `已加载 ${cached.values.length} 个网格点 · 使用今日缓存（点「刷新地图」可联网更新）。`);
+      applyMapValues(
+        cached.values,
+        cached.date,
+        `已加载 ${cached.values.length} 个网格点 · 使用今日缓存（点「刷新地图」可更新）。`,
+        cached.points,
+      );
       return;
     }
   }
@@ -559,19 +594,48 @@ async function loadMap(force = false) {
   mapStatus.hidden = true;
   mapProgress.hidden = false;
   mapProgressFill.style.width = '0%';
-  mapProgressText.textContent = `正在获取 ${MAP_GRID.length} 个网格点的当日 UV…`;
+  mapProgressText.textContent = '正在获取当日 UV 数据…';
   $('map-reload').disabled = true;
+
+  // 1) 优先读 CI 预计算的静态数据（0 次 API 调用）
   try {
-    const { values, date } = await getBatchForecast(MAP_GRID, {
+    mapProgressFill.style.width = '40%';
+    const staticData = await loadStaticMap(mapRequest.signal);
+    if (isFresh(staticData.date)) {
+      mapProgressFill.style.width = '100%';
+      writeMapCache(staticData.date, staticData.values, false);
+      applyMapValues(
+        staticData.values,
+        staticData.date,
+        `已加载 ${staticData.values.length} 个网格点 · 使用每日预计算数据（每小时更新一次）。`,
+      );
+      return;
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    // 静态数据缺失时继续走兜底
+  }
+
+  // 2) 兜底：只用 1/4 网格现场请求，把额度消耗降到约 1/4
+  try {
+    mapProgressFill.style.width = '50%';
+    mapProgressText.textContent = `正在获取 ${COARSE_POINTS.length} 个网格点的当日 UV…`;
+    const { values, date } = await getBatchForecast(COARSE_POINTS, {
       signal: mapRequest.signal,
       onProgress: (done, total) => {
-        const pct = Math.round((done / total) * 100);
+        const pct = 50 + Math.round((done / total) * 45);
         mapProgressFill.style.width = `${pct}%`;
         mapProgressText.textContent = `已获取 ${done} / ${total} 个网格点（${pct}%）`;
       },
     });
-    writeMapCache(date, values);
-    applyMapValues(values, date, `已加载 ${values.length} 个网格点 · Open-Meteo 当日预报，分级按固定基准口径。`);
+    mapProgressFill.style.width = '100%';
+    writeMapCache(date, values, true);
+    applyMapValues(
+      values,
+      date,
+      `已加载 ${values.length} 个网格点（稀疏网格）· 静态数据不可用时的兜底。`,
+      COARSE_POINTS,
+    );
   } catch (error) {
     if (error.name === 'AbortError') return;
     const cached = readMapCache(true);
@@ -580,13 +644,13 @@ async function loadMap(force = false) {
         cached.values,
         cached.date,
         `联网更新失败（${error.message}），已回退到 ${cached.date} 的缓存数据。`,
+        cached.points,
       );
       return;
     }
     mapProgress.hidden = true;
     mapStatus.hidden = false;
-    mapStatus.textContent = `加载失败：${error.message}。下方仅显示地图框架，UV 数据暂不可用；单点查询不受影响。`;
-    // 即使无数据，也渲染地图框架，保证南海诸岛插图与城市标注可见
+    mapStatus.textContent = `加载失败：${error.message}。下方仅显示地图框架；单点查询不受影响。`;
     const helper = renderMap(mapCanvas, MAP_GRID, null);
     const ctx = mapCanvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
@@ -597,22 +661,6 @@ async function loadMap(force = false) {
     $('map-reload').disabled = false;
   }
 }
-
-document.querySelectorAll('.view-tabs button').forEach((button) => {
-  button.addEventListener('click', () => {
-    document.querySelectorAll('.view-tabs button').forEach((item) => {
-      item.classList.toggle('active', item === button);
-    });
-    const isMap = button.dataset.view === 'map';
-    $('view-single').hidden = isMap;
-    $('view-map').hidden = !isMap;
-    if (isMap) {
-      renderLegend();
-      if (!mapValues) loadMap(false);
-      else requestAnimationFrame(paintMap);
-    }
-  });
-});
 
 $('map-reload').addEventListener('click', () => loadMap(true));
 
