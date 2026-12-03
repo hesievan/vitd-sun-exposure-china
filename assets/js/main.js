@@ -666,6 +666,22 @@ async function loadMap(force = false) {
 
 $('map-reload').addEventListener('click', () => loadMap(true));
 
+document.querySelectorAll('.view-tabs button').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.view-tabs button').forEach((item) => {
+      item.classList.toggle('active', item === button);
+    });
+    const isMap = button.dataset.view === 'map';
+    $('view-single').hidden = isMap;
+    $('view-map').hidden = !isMap;
+    if (isMap) {
+      renderLegend();
+      if (!mapValues) loadMap(false);
+      else requestAnimationFrame(paintMap);
+    }
+  });
+});
+
 let resizeTimer = null;
 window.addEventListener('resize', () => {
   if ($('view-map').hidden || !mapValues) return;
