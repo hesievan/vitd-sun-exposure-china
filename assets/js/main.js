@@ -509,8 +509,22 @@ function paintMap() {
 
 const MAP_CACHE_PREFIX = 'vitd-map-v1-';
 const STATIC_MAP_URL = 'data/uv-map.json';
-/** 兜底用的稀疏网格：每 4 个点取 1 个，约 241 点，个人额度下可加载约 20 次/小时。 */
-const COARSE_POINTS = MAP_GRID.filter((_, i) => i % 4 === 0);
+/**
+ * 网格精度档位（按点数区分，长度唯一）：
+ *   964 = 1°（全量，未使用）
+ *   482 = 2°（当前预计算与展示精度）
+ *   241 = 4°（现场兜底，保护个人 API 额度）
+ */
+const GRID_TIERS = [
+  MAP_GRID,
+  MAP_GRID.filter((_, i) => i % 2 === 0),
+  MAP_GRID.filter((_, i) => i % 4 === 0),
+];
+const COARSE_POINTS = GRID_TIERS[2];
+
+function pointsForLength(length) {
+  return GRID_TIERS.find((points) => points.length === length) || null;
+}
 
 function localDateKey() {
   const d = new Date();
@@ -524,19 +538,19 @@ function readMapCache(allowStale = false) {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.values)) return null;
     if (!allowStale && parsed.date && parsed.date !== localDateKey()) return null;
-    const points = parsed.coarse ? COARSE_POINTS : MAP_GRID;
-    if (parsed.values.length !== points.length) return null;
+    const points = pointsForLength(parsed.values.length);
+    if (!points) return null;
     return { ...parsed, points };
   } catch {
     return null;
   }
 }
 
-function writeMapCache(date, values, coarse) {
+function writeMapCache(date, values) {
   try {
     localStorage.setItem(
       MAP_CACHE_PREFIX + localDateKey(),
-      JSON.stringify({ date, values, coarse }),
+      JSON.stringify({ date, values }),
     );
   } catch {
     // 隐私模式或配额不足时静默失败
@@ -559,10 +573,9 @@ async function loadStaticMap(signal) {
   if (!res.ok) throw new Error(`静态数据 HTTP ${res.status}`);
   const data = await res.json();
   if (!Array.isArray(data.values)) throw new Error('静态数据不完整');
-  const coarse = data.coarse === true || data.values.length === COARSE_POINTS.length;
-  const points = coarse ? COARSE_POINTS : MAP_GRID;
-  if (data.values.length !== points.length) throw new Error('静态数据长度不符');
-  return { ...data, coarse, points };
+  const points = pointsForLength(data.values.length);
+  if (!points) throw new Error('静态数据长度不符');
+  return { ...data, points };
 }
 
 function isFresh(date) {
@@ -604,7 +617,7 @@ async function loadMap(force = false) {
     const staticData = await loadStaticMap(mapRequest.signal);
     if (isFresh(staticData.date)) {
       mapProgressFill.style.width = '100%';
-      writeMapCache(staticData.date, staticData.values, staticData.coarse);
+      writeMapCache(staticData.date, staticData.values);
       applyMapValues(
         staticData.values,
         staticData.date,
@@ -631,7 +644,7 @@ async function loadMap(force = false) {
       },
     });
     mapProgressFill.style.width = '100%';
-    writeMapCache(date, values, true);
+    writeMapCache(date, values);
     applyMapValues(
       values,
       date,

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    # 每 3 小时预计算一次地图数据（UTC）。964 点 × 8 次/天 ≈ 7.7k 次调用，
+    # 每 3 小时预计算一次地图数据（UTC）。482 点 × 8 次/天 ≈ 3.9k 次调用，
     # 低于 Open-Meteo 免费额度（5k/小时、10k/天）。
     - cron: '0 */3 * * *'
   workflow_dispatch:

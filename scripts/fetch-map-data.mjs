@@ -3,29 +3,37 @@
  *
  * 为什么需要这个脚本：Open-Meteo 对「多地点请求」按地点数计费，
  * 一次 964 点的地图 = 964 次 API 调用，免费额度 5000/小时只够 5 次。
- * 改成由 CI 定时预计算一次、前端读静态 JSON，浏览器就不再消耗额度。
+ * 改成由 CI 定时预计算、前端读静态 JSON，浏览器就不再消耗额度。
  *
- * 调用预算：964 点 × 每 3 小时一次 = 7712 次/天，低于 10000/天 与 5000/小时。
+ * 当前精度：每 2 个点取 1 个 = 482 点（2° 级）。
+ * 调用预算：482 × 8 次/天 ≈ 3856 次，低于 10000/天 与 5000/小时。
  */
 import fs from 'node:fs';
 import { MAP_GRID } from '../assets/js/map-grid.js';
 import { buildBatchForecastUrl } from '../assets/js/api.js';
 
-const BATCH_SIZE = 200;
+const BATCH_SIZE = 240;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// 稀疏网格：每 4 个点取 1 个。Open-Meteo 按地点计费，241 点比 964 点省 4 倍额度，
-// 且 IDW 插值后视觉差异很小。
-const POINTS = MAP_GRID.filter((_, i) => i % 4 === 0);
+
+// 2° 稀疏网格：与前端 GRID_TIERS[1] 一致（482 点）
+const POINTS = MAP_GRID.filter((_, i) => i % 2 === 0);
 
 async function fetchChunk(points) {
   const url = buildBatchForecastUrl(points);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  let lastError = '未知错误';
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const res = await fetch(url);
     if (res.ok) return res.json();
-    if (res.status === 429) throw new Error('HTTP 429：本小时额度已用尽，本次跳过');
+    lastError = `HTTP ${res.status}`;
+    // 共享 runner IP 可能已被别人打满，等一分钟再试，往往就恢复了
+    if (res.status === 429) {
+      console.log(`\n  429 限流，等待 60s 后重试（第 ${attempt + 1} 次）`);
+      await sleep(60000);
+      continue;
+    }
     await sleep(3000 * (attempt + 1));
   }
-  throw new Error('多次重试后仍失败');
+  throw new Error(lastError);
 }
 
 const values = new Array(POINTS.length).fill(0);
@@ -48,6 +56,12 @@ for (let start = 0; start < POINTS.length; start += BATCH_SIZE) {
 fs.mkdirSync('data', { recursive: true });
 fs.writeFileSync(
   'data/uv-map.json',
-  JSON.stringify({ date, generatedAt: new Date().toISOString(), coarse: true, count: values.length, values }),
+  JSON.stringify({
+    date,
+    generatedAt: new Date().toISOString(),
+    grid: 'half',
+    count: values.length,
+    values,
+  }),
 );
-console.log(`已写入 data/uv-map.json：${values.length} 点（稀疏网格），日期 ${date}`);
+console.log(`已写入 data/uv-map.json：${values.length} 点（2° 网格），日期 ${date}`);
