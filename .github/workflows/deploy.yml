@@ -63,6 +63,10 @@ jobs:
           cp -r assets _site/
           cp -r docs _site/
           if [ -d data ]; then cp -r data _site/; fi
+          # 用提交 SHA 给静态资源打版本号，避免浏览器缓存旧 JS 导致功能不生效
+          BUILD_TAG="${GITHUB_SHA::7}"
+          sed -i "s/__BUILD__/${BUILD_TAG}/g" _site/index.html
+          echo "build tag: ${BUILD_TAG}" 
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
