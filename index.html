@@ -134,12 +134,12 @@
         <div class="bar"><span id="map-progress-fill"></span></div>
         <span id="map-progress-text">准备中…</span>
       </div>
-      <div id="map-status" class="map-status">点击「加载地图」获取全国当日 UV 预报网格（约 5–15 秒）。</div>
+      <div id="map-status" class="map-status">点击「加载地图」读取全国当日 UV 预报（优先使用每 3 小时更新的预计算数据，通常即刻完成）。</div>
       <div class="map-canvas-wrap"><canvas id="map-canvas" width="900" height="558" aria-label="中国当日 UV 等时长地图"></canvas></div>
       <div id="map-legend" class="map-legend"></div>
       <p class="map-note">
         地图按当日预报 UV 分级着色，颜色对应基准口径下的合成时长区间；白底标签为城市基准时长，<strong>✕</strong> 表示该城市今日 UV 低于合成阈值。灰色斜纹区为「无法合成」；右下角为南海诸岛与十段线插图。
-        数据为 Open-Meteo 当日预报（约 1° 网格 + IDW 插值），仅供科普参考，不构成医疗建议。
+        数据为 Open-Meteo 当日预报（约 2° 网格 482 点 + IDW 插值，静态数据不可用时退化为 4° 现场计算），仅供科普参考，不构成医疗建议。
       </p>
     </section>
 
@@ -152,7 +152,7 @@
         </div>
         <div class="explain-item">
           <h3>时长怎么算</h3>
-          <p>UV 低于 <strong>2.0</strong> 时皮肤无法有效合成，工具会直接提示补充剂而非给出时长。达到阈值时，先由 UV 得到换算系数 K（文献锚点连续插值），再按剂量、肤色、年龄和 BMI 调整，输出一个<strong>估算区间</strong>。</p>
+          <p>UV 低于 <strong>2.0</strong> 时皮肤无法有效合成，工具会直接提示补充剂而非给出时长。达到阈值后，按<strong>逐小时 UV 从当前时刻累计</strong>所需剂量，再按剂量、肤色、年龄和 BMI 调整，输出一个<strong>估算区间</strong>；同时给出该 UV 下的<strong>晒伤参考时间</strong>。</p>
         </div>
         <div class="explain-item">
           <h3>为什么和旧地图不同</h3>
@@ -160,7 +160,7 @@
         </div>
         <div class="explain-item">
           <h3>精确性与局限</h3>
-          <p>系数均为经验校准值，区间下界为模型值、上界按 UV 段取 1.3–1.8 倍。未考虑防晒、衣物遮挡、药物与疾病；多因子连乘是建模假设。结果<strong>不构成医疗建议</strong>，请按需检测血清 25(OH)D。</p>
+          <p>系数均为经验校准值，上界按 UV 段取 1.3–1.8 倍；<strong>下界为模型值、偏乐观</strong>，上界更接近文献推算。红斑加权 UVI 与维生素 D 作用光谱不同，冬季与早晚可能高估合成能力。未考虑防晒、衣物遮挡、药物与疾病；多因子连乘是建模假设。结果<strong>不构成医疗建议</strong>，请按需检测血清 25(OH)D。</p>
         </div>
       </div>
       <p class="explain-sources">

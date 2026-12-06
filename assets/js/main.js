@@ -16,6 +16,9 @@ import {
   DEFAULT_EXPOSED,
   exposurePct,
   exposureFactor,
+  targetUnits,
+  accumulateToTarget,
+  sunburnMinutes,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -189,11 +192,35 @@ function renderResult(location, data) {
   });
 
   const offset = Number(data.utc_offset_seconds) || 0;
-  const currentHour = String(new Date(Date.now() + offset * 1000).getUTCHours()).padStart(2, '0');
-  let index = (hourly.time ?? []).findIndex(
-    (time) => typeof time === 'string' && time.slice(11, 13) === currentHour,
+  const localNow = new Date(Date.now() + offset * 1000);
+  const currentHour = localNow.getUTCHours();
+  const nowFraction = localNow.getUTCMinutes() / 60;
+  const nowIndex = (hourly.time ?? []).findIndex(
+    (time) => typeof time === 'string' && Number(time.slice(11, 13)) === currentHour,
   );
+  let index = nowIndex;
   if (index < 0) index = peak.index >= 0 ? peak.index : 0;
+
+  // 从「当前时刻」起累计 UV 剂量，而不是套用当日峰值。
+  // 旧口径 answer = 峰值所需分钟数，在早晚会严重低估、在夜间则无法执行。
+  const personal = {
+    doseIu: activeDose, skinType, age, bmiKey: activeBmi, exposed: exposedParts(),
+  };
+  const target = targetUnits(personal);
+  const fromNow = target === null || nowIndex < 0 ? null : accumulateToTarget(hourly, {
+    startIndex: nowIndex, startFraction: nowFraction, target,
+  });
+  const fromBest = target === null || !window ? null : accumulateToTarget(hourly, {
+    startIndex: window.startIndex, startFraction: 0, target,
+  });
+  const nowUvi = nowIndex >= 0 && Number.isFinite(hourly.uv_index?.[nowIndex])
+    ? hourly.uv_index[nowIndex]
+    : 0;
+  const nowLabel = `${String(currentHour).padStart(2, '0')}:${String(localNow.getUTCMinutes()).padStart(2, '0')}`;
+  // 不确定度按「实际晒太阳时的 UV 段」取；当前低于阈值时退回峰值段
+  const refUvi = nowUvi >= VITD_UVI_THRESHOLD ? nowUvi : peak.value;
+  const uncertainty = refUvi < 3 ? 1.8 : refUvi < 5 ? 1.5 : 1.3;
+  const burnNow = sunburnMinutes(nowUvi, skinType);
 
   const currentUv = Number.isFinite(hourly.uv_index?.[index]) ? hourly.uv_index[index].toFixed(1) : '—';
   const currentClear = Number.isFinite(hourly.uv_index_clear_sky?.[index])
@@ -247,14 +274,6 @@ function renderResult(location, data) {
       <div class="fact"><span class="k">天气</span><span class="v">${weather}</span></div>
     </div>`;
 
-  const windowHtml = window
-    ? `<div class="window-card">
-         <span class="kicker">今日最佳晒太阳时段</span>
-         <strong>${escapeHtml(window.start)} – ${escapeHtml(window.end)}</strong>
-         <span class="sub">UV 峰值出现在 ${escapeHtml(window.peak)} · 按「峰值 50% 且不低于阈值」划定，为启发式规则</span>
-       </div>`
-    : '';
-
   const synthHoursText = synthHours.length
     ? `今日共 ${synthHours.length} 小时 UV 达到合成阈值`
     : '今日没有任何小时达到合成阈值';
@@ -288,6 +307,56 @@ function renderResult(location, data) {
   }
 
   // ---- 可合成状态 ----
+  // 主答案：从当前时刻起累计所需时长；同时给出最佳时段口径作为对照。
+  const upperFromNow = fromNow?.achievable ? fromNow.minutes * uncertainty : null;
+  let summaryHtml;
+  let captionHtml;
+  if (fromNow?.achievable) {
+    summaryHtml = `<div class="big-number">约 ${formatMinutes(fromNow.minutes)}–${formatMinutes(upperFromNow)}<span>分钟</span></div>`;
+    captionHtml = `从现在 <strong>${nowLabel}</strong> 开始晒（当前 UV ${nowUvi.toFixed(1)}），预计 <strong>${fromNow.endLabel}</strong> 达到目标`;
+  } else if (fromNow && fromNow.attained > 0) {
+    summaryHtml = `<div class="big-number threshold-number">今日剩余日照不够</div>`;
+    captionHtml = `从现在 ${nowLabel} 到日落，最多只能完成目标的约 <strong>${Math.round(fromNow.attained * 100)}%</strong>；可改到最佳时段、减少暴露部位目标，或选择补充剂`;
+  } else if (fromNow) {
+    summaryHtml = `<div class="big-number threshold-number">此刻起已无有效日晒</div>`;
+    captionHtml = `当前 UV ${nowUvi.toFixed(1)} 低于合成阈值 ${VITD_UVI_THRESHOLD.toFixed(1)}，且今天后续时段不会回升到阈值以上`;
+  } else {
+    // 无法确定当地当前时刻（罕见）：退回最佳时段口径并明确标注
+    summaryHtml = `<div class="big-number">约 ${formatMinutes(fromBest?.minutes)}<span>分钟</span></div>`;
+    captionHtml = '无法确定当地当前时间，以下按今日最佳时段估算';
+  }
+
+  const bestMinutesHtml = fromBest?.achievable
+    ? `<span class="sub">从该时段开始约需 <strong>${formatMinutes(fromBest.minutes)}–${formatMinutes(fromBest.minutes * uncertainty)}</strong> 分钟达到目标</span>`
+    : '';
+  const bestWindowHtml = window
+    ? `<div class="window-card">
+         <span class="kicker">今日最佳晒太阳时段</span>
+         <strong>${escapeHtml(window.start)} – ${escapeHtml(window.end)}</strong>
+         <span class="sub">UV 峰值出现在 ${escapeHtml(window.peak)} · 按「峰值 50% 且不低于阈值」划定，为启发式规则</span>
+         ${bestMinutesHtml}
+       </div>`
+    : '';
+
+  // 晒伤风险：与「需要晒多久」同等重要的安全信息，此前完全缺失。
+  // 只在 UV 达到需要防护的水平（≥3）时给出具体分钟数；
+  // 低 UV 下算出「几百分钟后晒伤」既无意义也会稀释警示。
+  const burnUvi = nowUvi >= 3 ? nowUvi : (peak.value >= 3 ? peak.value : null);
+  const burnReference = burnUvi ? sunburnMinutes(burnUvi, skinType) : null;
+  const burnUviLabel = burnUvi === nowUvi ? `当前 UV ${nowUvi.toFixed(1)}` : `峰值 UV ${peak.value.toFixed(1)}`;
+  const overBurn = fromNow?.achievable && nowUvi >= 3 && burnNow && fromNow.minutes > burnNow;
+  const nearBurn = fromNow?.achievable && nowUvi >= 3 && burnNow && !overBurn && fromNow.minutes > burnNow * 0.8;
+  const burnHtml = burnReference
+    ? `<div class="guardrail${overBurn ? ' sunburn-over' : ''}">
+         <strong>晒伤参考（与上面的时长同等重要）</strong>
+         ${burnUviLabel} 下，${skinType} 型皮肤约 <strong>${formatMinutes(burnReference)} 分钟</strong>可能出现红斑（按最小红斑剂量 MED 估算，未计入晒黑适应、海拔与雪地/水面反射）。
+         ${overBurn
+           ? '<br><strong>上述推荐时长已超过该晒伤参考值，请不要一次晒完。</strong>可分多次进行、避开正午，或直接选择补充剂——延长日晒并不能无限提高维生素 D 合成。'
+           : nearBurn
+             ? '<br>推荐时长已接近该参考值，请注意皮肤反应，出现发红即停止。'
+             : ''}
+       </div>`
+    : '';
   const guardrailHtml = result.guardrail
     ? `<div class="guardrail">
          <strong>单次日晒难以达到该目标</strong>
@@ -322,10 +391,12 @@ function renderResult(location, data) {
 
   resultContent.innerHTML = `
     <div class="result-summary">
-      <div class="big-number">约 ${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)}<span>分钟</span></div>
-      <p class="summary-caption">${escapeHtml(dateText)} · 预报峰值 UV ${peak.value.toFixed(1)}（${uviLevel(peak.value)}）· ${synthHoursText}</p>
+      ${summaryHtml}
+      <p class="summary-caption">${captionHtml}</p>
+      <p class="summary-caption muted">${escapeHtml(dateText)} · 预报峰值 UV ${peak.value.toFixed(1)}（${uviLevel(peak.value)}）· ${synthHoursText}</p>
     </div>
-    ${windowHtml}
+    ${bestWindowHtml}
+    ${burnHtml}
     ${stripHtml}
     ${factsHtml}
     <div class="breakdown">
@@ -335,16 +406,19 @@ function renderResult(location, data) {
       <div class="breakdown-row"><span>肤色</span><span>${skinType} 型 ×${result.skinFactor.toFixed(2)}</span></div>
       <div class="breakdown-row"><span>暴露面积</span><span>约 ${result.exposurePct}% 体表 ×${result.exposureFactor.toFixed(2)}</span></div>
       <div class="breakdown-row"><span>年龄</span><span>${band.label} ×${result.ageFactor.toFixed(2)}</span></div>
-      <div class="breakdown-row"><span>不确定度上界（UVI ${peak.value.toFixed(1)} 段）</span><span>×${result.uncertainty.toFixed(1)}</span></div>
-      <div class="breakdown-row total"><span>估算区间</span><span>${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)} min</span></div>
+      <div class="breakdown-row"><span>不确定度上界（UV ${refUvi.toFixed(1)} 段）</span><span>×${uncertainty.toFixed(1)}</span></div>
+      <div class="breakdown-row total"><span>对照：若在 UV 峰值时晒</span><span>${formatMinutes(result.minutes)}–${formatMinutes(result.upperMinutes)} min</span></div>
+      <div class="breakdown-note">上表「峰值时长」只用于对照；上方主答案按逐小时 UV 累计，才是从当前时刻出发所需的实际时长。</div>
     </div>
     ${guardrailHtml}
     ${stackingHtml}
     ${minorHtml}
     ${ageNoteHtml}
     <div class="disclaimer">
-      推荐时长只依据当日实际预报 UV，晴空值仅作参考、不参与计算。UV 为逐小时预报值（前一小时平均），云量变化可使实际值偏差 50% 以上。
-      结果为估算区间，仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒与用药；暴露面积按勾选部位估算。
+      时长按<strong>逐小时预报 UV 从当前时刻累计</strong>得出，晴空值仅作参考、不参与计算；UV 为前一小时平均的预报值，云量变化可使实际值偏差 50% 以上。
+      红斑加权 UVI 与维生素 D 合成的作用光谱并不相同，冬季、早晚与高纬度地区可能高估合成能力。
+      估算区间的<strong>下界为模型值、偏乐观</strong>，上界更接近文献推算，安排日晒时建议参考上界。
+      结果仅供科普参考，不构成医疗建议；系数来自小样本、离体皮肤或口服剂量外推，未考虑防晒与用药；暴露面积按勾选部位估算。
       若存在维生素 D 缺乏风险，请咨询医生并检测血清 25(OH)D。数据：Open-Meteo；方法：<a href="docs/MODEL.md">计算说明</a>。
     </div>`;
 }

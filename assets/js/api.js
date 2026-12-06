@@ -30,8 +30,43 @@ export function buildForecastUrl(latitude, longitude) {
   return url.toString();
 }
 
+/**
+ * 合并外部取消信号与超时信号。
+ * AbortSignal.any 需要 Chrome 116+ / Firefox 124+ / Safari 17.4+，
+ * 旧浏览器上必须降级，否则整个请求层会直接抛 TypeError。
+ */
+function mergeSignals(external, timeout) {
+  if (!external) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([external, timeout]);
+  const controller = new AbortController();
+  const forward = (sig) => {
+    if (sig.aborted) controller.abort();
+    else sig.addEventListener('abort', () => controller.abort(), { once: true });
+  };
+  forward(external);
+  forward(timeout);
+  return controller.signal;
+}
+
+function quotaError() {
+  return new Error('天气服务请求过于频繁：免费额度已用尽，请约一小时后重试');
+}
+
 async function getJson(url, signal) {
-  const response = await fetch(url, { signal });
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(url, { signal: mergeSignals(signal, timeout.signal) });
+  } catch (error) {
+    if (error.name === 'AbortError' && !signal?.aborted) {
+      throw new Error('请求超时，请检查网络后重试');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.status === 429) throw quotaError();
   if (!response.ok) throw new Error(`天气服务返回 HTTP ${response.status}`);
   const data = await response.json();
   if (data && data.error) throw new Error(data.reason || '天气服务返回错误');
@@ -63,16 +98,18 @@ async function fetchBatch(points, signal) {
       // 单次请求超时，避免连接挂死
       const timeout = new AbortController();
       const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
-      const merged = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
+      const merged = mergeSignals(signal, timeout.signal);
       let response;
       try {
-        response = await fetch(buildBatchForecastUrl(points), { signal: merged });
+        response = await fetch(buildBatchForecastUrl(points), {
+          signal: mergeSignals(signal, timeout.signal),
+        });
       } finally {
         clearTimeout(timer);
       }
       if (response.status === 429) {
         // 同一小时内重试没有意义，直接快速失败，避免让用户干等
-        throw new Error('已用尽本小时免费额度（5000 次/小时），请约一小时后重试，或先用单点查询');
+        throw quotaError();
       }
       if (response.status >= 500) {
         const retryAfter = Number(response.headers.get('retry-after'));

@@ -268,6 +268,137 @@ export function recommend({
   };
 }
 
+/* ------------------------------------------------------------------ *
+ * 逐小时累计剂量模型
+ *
+ * 为什么需要它：只用「当日 UV 峰值」算出的分钟数，含义其实是
+ * 「在正午峰值那段时间需要晒多久」。用户在早晨或傍晚查询时，
+ * 当前 UV 远低于峰值，直接显示该数字会系统性低估所需时间；
+ * 夜间查询时甚至会给出「今天晒 12 分钟」这种不可能执行的建议。
+ *
+ * 数学口径（与原公式严格等价）：
+ *   原式   t = K(UVI)/UVI × C
+ *   定义   r(UVI) = UVI / K(UVI)   —— 每分钟合成的「400 IU 基准单位」
+ *   则     C = r(UVI) × t
+ *   C 为个人化目标量，r 为瞬时速率。UV 恒定时两者完全一致；
+ *   UV 随时间变化时，对 r 做时间积分即可得到真实的所需时长。
+ *
+ * r 随 UVI 单调递增且低 UVI 段增长更慢，正好承载了
+ * 「弱 UV 下 UVB 占比更低」这一物理修正（K 随 UVI 递减的含义）。
+ * ------------------------------------------------------------------ */
+
+/** 瞬时合成速率（400 IU 基准单位 / 分钟）。低于阈值时为 0。 */
+export function synthesisRate(uvi) {
+  if (!isAboveThreshold(uvi)) return 0;
+  const k = kForUvi(uvi);
+  return k ? uvi / k : 0;
+}
+
+/**
+ * 个人化目标量 C（以 400 IU 基准单位计）。
+ * 与 recommend() 中的系数完全一致：剂量 × BMI × 肤色 × 年龄 × 暴露。
+ * 无暴露时返回 null。
+ */
+export function targetUnits({
+  doseIu = 400,
+  skinType = 'IV',
+  age = 30,
+  bmiKey = 'normal',
+  exposed = DEFAULT_EXPOSED,
+} = {}) {
+  const dose = DOSE_OPTIONS.includes(doseIu) ? doseIu : 400;
+  const exposure = exposureFactor(exposed);
+  if (exposure === null) return null;
+  return (dose * bmiFactorByKey(bmiKey)) / 400
+    * skinFactor(skinType) * ageFactor(age) * exposure;
+}
+
+/**
+ * 从 startIndex 小时的 startFraction 处开始累计，求达到 target 所需分钟数。
+ *
+ * 每小时视为该小时的平均 UVI；首小时按剩余比例计入。
+ * 达到阈值以下的小时速率为 0，自动跳过（但仍消耗时间）。
+ *
+ * 返回：
+ *   minutes    达到目标所需分钟数；今天晒不完时为 null
+ *   achievable 今日剩余时间能否达成
+ *   attained   今日剩余时间最多能达成的目标比例 0–1
+ *   endLabel   达成时的时刻（HH:MM），未达成为 null
+ *   usedMinutes 今日剩余可累计的总分钟数
+ */
+export function accumulateToTarget(hourly, {
+  startIndex = 0,
+  startFraction = 0,
+  target = 1,
+} = {}) {
+  const values = combineHourlyUvi(hourly);
+  const result = {
+    minutes: null,
+    achievable: false,
+    attained: 0,
+    endLabel: null,
+    usedMinutes: 0,
+  };
+  if (!Number.isFinite(target) || target <= 0) {
+    return { ...result, achievable: true, minutes: 0, attained: 1 };
+  }
+  let accumulated = 0;
+  let elapsed = 0;
+  for (let i = Math.max(0, startIndex); i < values.length; i += 1) {
+    const fraction = i === startIndex ? Math.min(1, Math.max(0, 1 - startFraction)) : 1;
+    if (fraction <= 0) continue;
+    const hourMinutes = 60 * fraction;
+    const gain = synthesisRate(values[i]) * hourMinutes;
+    elapsed += hourMinutes;
+    if (accumulated + gain >= target && gain > 0) {
+      // 在该小时内按比例定位完成时刻
+      const need = (target - accumulated) / synthesisRate(values[i]);
+      const usedBefore = elapsed - hourMinutes;
+      result.minutes = usedBefore + need;
+      result.achievable = true;
+      result.attained = 1;
+      // 结束时刻 = 当前时刻（含小时内已过去的部分）+ 所需分钟数
+      const endTotal = startIndex * 60 + startFraction * 60 + usedBefore + need;
+      const endHour = Math.min(23, Math.floor(endTotal / 60));
+      const endMin = Math.min(59, Math.round(endTotal % 60));
+      result.endLabel = `${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}`;
+      result.usedMinutes = elapsed;
+      return result;
+    }
+    accumulated += gain;
+  }
+  result.attained = Math.min(1, accumulated / target);
+  result.usedMinutes = elapsed;
+  return result;
+}
+
+/* ------------------------------------------------------------------ *
+ * 晒伤（红斑）风险估算
+ *
+ * 依据：1 UVI = 25 mW/m² 红斑加权辐照度，1 SED = 100 J/m²，
+ * 故 UVI 持续 1 小时的剂量 = 0.025 × 3600 / 100 = 0.9 SED。
+ * MED（最小红斑剂量）按 Fitzpatrick 分型取常用下限附近的保守值。
+ * 这是「首次可见红斑」的参考量，未计入晒黑适应、海拔与反射增益。
+ * ------------------------------------------------------------------ */
+
+export const MED_SED = Object.freeze({
+  I: 2.5,
+  II: 3.0,
+  III: 4.0,
+  IV: 5.0,
+  V: 6.5,
+  VI: 10.0,
+});
+
+const SED_PER_UVI_HOUR = 0.9;
+
+/** 该肤质在给定 UVI 下出现红斑的参考分钟数；UVI≤0 时返回 null。 */
+export function sunburnMinutes(uvi, phototype = 'IV') {
+  if (!Number.isFinite(uvi) || uvi <= 0) return null;
+  const med = MED_SED[phototype] ?? MED_SED.IV;
+  return (med / (uvi * SED_PER_UVI_HOUR)) * 60;
+}
+
 /** 显示用：四舍五入到整数分钟，超过 max 显示「>max」。 */
 export function formatMinutes(minutes, max = 999) {
   if (minutes === null || !Number.isFinite(minutes)) return '—';

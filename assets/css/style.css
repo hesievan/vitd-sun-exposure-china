@@ -402,6 +402,12 @@ input:focus, select:focus {
 .breakdown-row span:first-child { color: var(--muted); }
 .breakdown-row.total { border-bottom: none; font-weight: 700; font-size: 15px; }
 .breakdown-row.total span:last-child { color: var(--amber-dark); }
+.breakdown-note { margin-top: 10px; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.summary-caption.muted { margin-top: 6px; font-size: 12.5px; }
+.summary-caption strong { color: var(--ink); }
+.sunburn-over { background: var(--rose-soft); border-color: var(--rose); }
+.sunburn-over strong { color: #8b2438; }
+
 
 .guardrail {
   margin-top: 18px;
@@ -414,7 +420,8 @@ input:focus, select:focus {
   font-size: 14px;
 }
 
-.guardrail strong { display: block; margin-bottom: 4px; color: var(--amber-dark); }
+.guardrail strong { color: var(--amber-dark); }
+.guardrail > strong:first-child { display: block; margin-bottom: 4px; }
 
 .error-box {
   padding: 18px;

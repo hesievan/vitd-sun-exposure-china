@@ -55,7 +55,12 @@ jobs:
           # 用提交 SHA 给静态资源打版本号，避免浏览器缓存旧 JS 导致功能不生效
           BUILD_TAG="${GITHUB_SHA::7}"
           sed -i "s/__BUILD__/${BUILD_TAG}/g" _site/index.html
-          echo "build tag: ${BUILD_TAG}" 
+          # 深层 import 的模块同样要打版本号，否则浏览器会继续用缓存的旧模块。
+          # 用 perl 而不是 sed：BSD sed 对 \1 反向引用的处理不一致，会导致替换静默失败。
+          find _site/assets/js -name '*.js' -print0 | xargs -0 perl -pi -e \
+            "s{(from\s*['\"]\./[a-z0-9-]+\.js)(['\"])}{\$1?v=${BUILD_TAG}\$2}g; s{(import\(['\"]\./[a-z0-9-]+\.js)(['\"])}{\$1?v=${BUILD_TAG}\$2}g"
+          echo "build tag: ${BUILD_TAG}"
+          echo "versioned imports: $(grep -rl "v=${BUILD_TAG}" _site/assets/js | wc -l | tr -d ' ') files"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
