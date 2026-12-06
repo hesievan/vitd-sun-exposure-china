@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # 不要取消正在进行的 Pages 部署：中途取消会留下 "Deployment failed" 状态
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -33,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
@@ -44,18 +45,6 @@ jobs:
         if: github.event_name != 'push'
         continue-on-error: true
         run: node scripts/fetch-map-data.mjs
-      - name: Commit map data
-        # 预计算成功才提交回仓库，保证后续 push 部署也带着最新数据
-        if: github.event_name != 'push'
-        continue-on-error: true
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -f data/uv-map.json ]; then
-            git add data/uv-map.json
-            git diff --staged --quiet || git commit -m "data: refresh map UV snapshot" || true
-            git push || true
-          fi
       - name: Prepare site
         run: |
           mkdir -p _site
@@ -70,5 +59,43 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - id: deployment
+
+      # GitHub Pages 偶发返回 "Deployment failed, try again later"（服务端瞬时错误，
+      # 无具体原因）。失败两次就会让地图数据过期，所以这里最多重试 3 次。
+      - name: Deploy to Pages (attempt 1)
+        id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+
+      - name: Wait before retry
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy to Pages (attempt 2)
+        id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait before final retry
+        if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to Pages (attempt 3)
+        id: deploy3
+        if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Commit map data
+        # 放在部署之后：部署期间 HEAD 不动，避免 Pages 拒绝非最新提交的部署。
+        # 站点用的是本次已准备好的 _site（含最新数据），提交只用于持久化。
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f data/uv-map.json ]; then
+            git add data/uv-map.json
+            git diff --staged --quiet || git commit -m "data: refresh map UV snapshot" || true
+            git push || true
+          fi
